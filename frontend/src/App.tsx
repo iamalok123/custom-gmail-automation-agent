@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ConnectGoogleScreen } from '@/features/auth/ConnectGoogleScreen'
+import { StudioWorkspace } from '@/features/studio/StudioWorkspace'
 
 function AuthenticatedWorkspace() {
   const { user, loading, error } = useAuth()
@@ -38,15 +39,7 @@ function AuthenticatedWorkspace() {
   return (
     <AppShell activeView={activeView} onViewChange={setActiveView}>
       {activeView === 'studio' ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Outreach Studio</CardTitle>
-            <CardDescription>
-              Authenticated as {user.email}. Unified Template + Custom Bulk Paste Composer,
-              Recipients DataTable, and In-Memory PDF Dropzone will be wired here in Phase 4.
-            </CardDescription>
-          </CardHeader>
-        </Card>
+        <StudioWorkspace />
       ) : (
         <Card>
           <CardHeader>

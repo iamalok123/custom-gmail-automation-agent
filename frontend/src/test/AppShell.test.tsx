@@ -48,7 +48,7 @@ describe('Phase 3 Auth Gate & AppShell', () => {
 
     expect(await screen.findByText('Gmail Connected')).toBeInTheDocument()
     expect(screen.getByText('12 / 50')).toBeInTheDocument()
-    expect(screen.getByText('Outreach Studio')).toBeInTheDocument()
+    expect(screen.getByText('Email Composer')).toBeInTheDocument()
     expect(fetchSpy).toHaveBeenCalledWith(
       '/api/v1/auth/me',
       expect.objectContaining({ credentials: 'include' }),
