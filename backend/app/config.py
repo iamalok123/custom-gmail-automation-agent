@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     token_encryption_key: str = Field(default="")
     session_cookie_name: str = "cea_session"
     oauth_state_cookie_name: str = "cea_oauth_state"
+    session_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
     session_max_age_seconds: int = Field(default=60 * 60 * 24 * 7, ge=300)
 
     # Google OAuth 2.0
@@ -46,6 +47,20 @@ class Settings(BaseSettings):
     # In-Memory Attachment Limits (Zero-Storage Policy)
     max_attachment_mb: int = Field(default=15, ge=1, le=20)
     max_total_attachments_mb: int = Field(default=18, ge=1, le=20)
+
+    @model_validator(mode="after")
+    def validate_production_secrets(self) -> "Settings":
+        """Fail fast in production if critical secrets or allowlists are missing."""
+        if self.environment == "production":
+            if self.session_secret_key.startswith("dev-only-"):
+                raise ValueError(
+                    "SESSION_SECRET_KEY must be set to a strong random secret in production."
+                )
+            if not self.token_encryption_key:
+                raise ValueError("TOKEN_ENCRYPTION_KEY must be set in production.")
+            if not self.allowed_emails_set:
+                raise ValueError("ALLOWED_EMAILS must contain at least one email in production.")
+        return self
 
     @property
     def is_production(self) -> bool:

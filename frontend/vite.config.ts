@@ -11,6 +11,20 @@ export default defineConfig({
       '@': path.resolve(import.meta.dirname, './src'),
     },
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'vendor-react', test: /node_modules[\\/](react|react-dom)[\\/]/ },
+            { name: 'vendor-tiptap', test: /node_modules[\\/](@tiptap|prosemirror-)/ },
+            { name: 'vendor-radix', test: /node_modules[\\/]@radix-ui[\\/]/ },
+            { name: 'vendor-table', test: /node_modules[\\/]@tanstack[\\/]/ },
+          ],
+        },
+      },
+    },
+  },
   server: {
     proxy: {
       '/api': {

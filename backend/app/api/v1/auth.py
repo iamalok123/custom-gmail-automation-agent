@@ -93,13 +93,16 @@ async def google_callback(
         url=container.settings.frontend_url,
         status_code=status.HTTP_302_FOUND,
     )
+    cookie_secure = container.settings.is_production or (
+        container.settings.session_cookie_samesite == "none"
+    )
     response.delete_cookie(key=container.settings.oauth_state_cookie_name, path="/")
     response.set_cookie(
         key=container.settings.session_cookie_name,
         value=session_token,
         httponly=True,
-        secure=container.settings.is_production,
-        samesite="lax",
+        secure=cookie_secure,
+        samesite=container.settings.session_cookie_samesite,
         max_age=container.settings.session_max_age_seconds,
         path="/",
     )
