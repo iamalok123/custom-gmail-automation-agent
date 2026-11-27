@@ -51,7 +51,6 @@ describe('Typed API client', () => {
       template_subject: 'Hi {{name}}',
       template_body_html: '<p>Hello {{name}}</p>',
       template_body_text: 'Hello {{name}}',
-      pacing: { min_delay_sec: 3, max_delay_sec: 6, interleave_domains: true },
       attachment_manifest: [{ filename: 'offer.pdf', scope: 'global', target_key: null }],
       files: [pdfFile],
     })

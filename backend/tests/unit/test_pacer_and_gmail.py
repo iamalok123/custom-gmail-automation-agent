@@ -1,3 +1,4 @@
+import asyncio
 from datetime import timedelta
 
 import httpx
@@ -7,46 +8,23 @@ from app.adapters.crypto.fernet_cipher import FernetTokenCipher
 from app.adapters.email.gmail_provider import GmailApiProvider
 from app.config import Settings
 from app.domain.exceptions import ProviderAuthError, ProviderRateLimitError
-from app.domain.models import EmailJob, SenderAccount, utc_now
+from app.domain.models import SenderAccount, utc_now
 from app.services.mime_builder import MimeBuilder
-from app.services.pacer import interleave_by_domain
+from app.services.pacer import SendPacer
 from tests.conftest import FakeAccountRepo
 
 
-def _make_job(email: str) -> EmailJob:
-    domain = email.split("@")[1]
-    return EmailJob(
-        id=email,
-        campaign_id="c1",
-        user_id="u1",
-        recipient_email=email,
-        recipient_name="Test",
-        recipient_domain=domain,
-        resolved_subject="Sub",
-        resolved_body_html="<p>Hi</p>",
-        resolved_body_text="Hi",
-    )
+async def test_send_pacer_waits_and_respects_cancel_event() -> None:
+    pacer = SendPacer(delay_seconds=5.0)
+    assert pacer.delay_seconds == 5.0
 
+    cancel_event = asyncio.Event()
+    cancel_event.set()
+    # Should return immediately without waiting 5 seconds when cancelled.
+    await asyncio.wait_for(pacer.wait_next(cancel_event), timeout=0.5)
 
-def test_interleave_by_domain_mixes_domains_round_robin() -> None:
-    jobs = [
-        _make_job("1@companya.com"),
-        _make_job("2@companya.com"),
-        _make_job("3@companya.com"),
-        _make_job("1@companyb.com"),
-        _make_job("2@companyb.com"),
-        _make_job("1@gmail.com"),
-    ]
-    ordered = interleave_by_domain(jobs)
-    domains = [j.recipient_domain for j in ordered]
-    assert domains == [
-        "companya.com",
-        "companyb.com",
-        "gmail.com",
-        "companya.com",
-        "companyb.com",
-        "companya.com",
-    ]
+    zero_pacer = SendPacer(delay_seconds=0.0)
+    await asyncio.wait_for(zero_pacer.wait_next(), timeout=0.2)
 
 
 async def test_gmail_provider_refreshes_expired_token_and_sends(test_settings: Settings) -> None:

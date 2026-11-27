@@ -9,7 +9,7 @@ A personal, production-ready **Mass Custom Email Agent** built with **React + Ty
 1. **Mixed Recipient Scenarios in One Studio**
    - **Shared Template + `{{name}}`:** Send identical Subject/Body copy to 20+ recipients while personalizing `{{name}}` (and custom variables like `{{company}}` or `{{role}}`) in both the Subject and Body.
    - **Custom Bulk Paste:** Import CSV, TSV (Excel/Google Sheets), JSON, or pipe-delimited rows (`email | name | subject | body | group`) with inline table editing and per-recipient overrides.
-   - **Mixed Batches & Domain Interleaving:** Combine templated and custom emails in one batch, group recipients by company/tag, and automatically interleave recipient domains with randomized jitter delays (`3s–6s` default).
+   - **Mixed Batches & Sequential Anti-Spam Pacing:** Combine templated and custom emails in one batch, group recipients by company/tag, and send sequentially with a built-in automatic 6-second interval (`SEND_DELAY_SECONDS=6.0`) between emails.
 2. **Zero-Storage PDF & File Attachments**
    - Uploaded PDFs stay strictly in **browser memory** during authoring/preview and stream over `multipart/form-data` into **backend RAM only** for active dispatch.
    - Attachments are validated by magic bytes (`%PDF-`), embedded directly into MIME payloads for Gmail API, and **purged immediately in a `finally:` block** after dispatch. MongoDB stores metadata only (`filename`, `mime_type`, `size_bytes`).
@@ -81,6 +81,7 @@ Open `http://localhost:5173`.
    - `ALLOWED_ORIGINS=https://your-frontend.vercel.app`
    - `ALLOWED_EMAILS=you@gmail.com`
    - `MAX_DAILY_EMAILS=50`
+   - `SEND_DELAY_SECONDS=6.0`
    - `SESSION_SECRET_KEY=<generate new 32+ char prod secret>`
    - `TOKEN_ENCRYPTION_KEY=<generate new Fernet key for prod>`
    - `SESSION_COOKIE_SAMESITE=none`

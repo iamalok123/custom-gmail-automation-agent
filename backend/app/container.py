@@ -29,7 +29,7 @@ from app.services.auth_service import AuthService
 from app.services.bulk_parser import BulkInputParser
 from app.services.dispatch_service import DispatchService
 from app.services.mime_builder import MimeBuilder
-from app.services.pacer import JitterPacer
+from app.services.pacer import SendPacer
 from app.services.template_engine import TemplateEngine
 
 
@@ -90,7 +90,7 @@ def build_container(settings: Settings) -> AppContainer:
         mime_builder=mime_builder,
     )
     sse_bus = SSEProgressBus()
-    pacer = JitterPacer()
+    pacer = SendPacer(delay_seconds=settings.send_delay_seconds)
     dispatch_service = DispatchService(
         account_repo=account_repo,
         campaign_repo=campaign_repo,

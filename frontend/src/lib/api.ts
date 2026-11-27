@@ -6,7 +6,6 @@ import type {
   CampaignDetail,
   DraftItemInput,
   EmailTemplate,
-  PacingConfig,
   RenderedPreviewItem,
 } from '@/types/api'
 
@@ -115,7 +114,6 @@ export const campaignsApi = {
     template_subject: string
     template_body_html: string
     template_body_text: string
-    pacing: PacingConfig
     attachment_manifest: AttachmentSpec[]
     files: File[]
   }): Promise<Campaign> => {
@@ -126,7 +124,6 @@ export const campaignsApi = {
       template_subject: input.template_subject,
       template_body_html: input.template_body_html,
       template_body_text: input.template_body_text,
-      pacing: input.pacing,
       attachment_manifest: input.attachment_manifest,
     }
     formData.append('payload_json', JSON.stringify(payload))

@@ -134,7 +134,7 @@ describe('Phase 5 Preview, SSE Dispatch, and History', () => {
           sender_account_id: 'acc-1',
           title: 'Outreach Batch',
           status: 'dispatching',
-          pacing: { min_delay_sec: 3, max_delay_sec: 6, interleave_domains: true },
+          send_delay_sec: 6,
           attachment_audit: [],
           stats: { total: 2, sent: 0, failed: 0, pending: 2 },
           created_at: new Date().toISOString(),
@@ -199,7 +199,7 @@ describe('Phase 5 Preview, SSE Dispatch, and History', () => {
             sender_account_id: 'acc-1',
             title: 'Company A Outreach',
             status: 'completed',
-            pacing: { min_delay_sec: 3, max_delay_sec: 6, interleave_domains: true },
+            send_delay_sec: 6,
             attachment_audit: [
               {
                 filename: 'deck.pdf',
@@ -223,7 +223,7 @@ describe('Phase 5 Preview, SSE Dispatch, and History', () => {
             sender_account_id: 'acc-1',
             title: 'Company A Outreach',
             status: 'completed',
-            pacing: { min_delay_sec: 3, max_delay_sec: 6, interleave_domains: true },
+            send_delay_sec: 6,
             attachment_audit: [],
             stats: { total: 1, sent: 1, failed: 0, pending: 0 },
             created_at: '2026-11-27T10:00:00Z',

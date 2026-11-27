@@ -35,9 +35,9 @@ async def test_end_to_end_dispatch_with_in_memory_pdf_and_ram_purge(
         "title": "Mixed Outreach",
         "template_subject": "Hello {{name}}",
         "template_body_html": "<p>Hi {{name}},</p><p>Attached is the PDF.</p>",
-        "pacing": {"min_delay_sec": 0.0, "max_delay_sec": 0.0, "interleave_domains": True},
         "items": [
             {"recipient_email": "alice@companya.com", "recipient_name": "Alice", "group_tag": "A"},
+            {"recipient_email": "carol@companya.com", "recipient_name": "Carol", "group_tag": "A"},
             {
                 "recipient_email": "bob@companyb.com",
                 "recipient_name": "Bob",
@@ -66,21 +66,29 @@ async def test_end_to_end_dispatch_with_in_memory_pdf_and_ram_purge(
         assert detail_resp.status_code == 200
         detail = detail_resp.json()
         assert detail["campaign"]["status"] == "completed"
-        assert detail["campaign"]["stats"]["sent"] == 2
+        assert detail["campaign"]["stats"]["sent"] == 3
         assert detail["campaign"]["attachment_audit"][0]["filename"] == "proposal.pdf"
-        assert len(detail["jobs"]) == 2
+        assert len(detail["jobs"]) == 3
 
     # Verify Zero-Storage PDF guarantee: RAM registry is completely empty after dispatch.
     assert test_container.attachment_registry.active_campaign_count() == 0
 
     # Verify daily quota incremented.
     today = datetime.now(UTC).strftime("%Y-%m-%d")
-    assert await test_container.quota_repo.get_today_count(user.id, today) == 2
+    assert await test_container.quota_repo.get_today_count(user.id, today) == 3
 
-    # Verify FakeEmailProvider received personalized subjects and PDF attachment.
+    # Verify sequential order is preserved (Company A -> Company A -> Company B, no interleaving).
     sent_calls = test_container.email_provider.sent_calls  # type: ignore[attr-defined]
-    assert len(sent_calls) == 2
-    assert {c["subject"] for c in sent_calls} == {"Hello Alice", "Custom Subject for Bob"}
+    assert [c["to_email"] for c in sent_calls] == [
+        "alice@companya.com",
+        "carol@companya.com",
+        "bob@companyb.com",
+    ]
+    assert [c["subject"] for c in sent_calls] == [
+        "Hello Alice",
+        "Hello Carol",
+        "Custom Subject for Bob",
+    ]
     assert all(c["attachment_names"] == ["proposal.pdf"] for c in sent_calls)
 
 

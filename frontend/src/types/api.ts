@@ -72,12 +72,6 @@ export interface RenderedPreviewItem {
   attachment_names: string[]
 }
 
-export interface PacingConfig {
-  min_delay_sec: number
-  max_delay_sec: number
-  interleave_domains: boolean
-}
-
 export interface AttachmentAudit {
   filename: string
   mime_type: string
@@ -101,7 +95,7 @@ export interface Campaign {
   sender_account_id: string
   title: string
   status: CampaignStatus
-  pacing: PacingConfig
+  send_delay_sec?: number
   attachment_audit: AttachmentAudit[]
   stats: CampaignStats
   created_at: string

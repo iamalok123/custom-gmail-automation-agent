@@ -9,7 +9,7 @@ from app.api.deps import get_container, get_current_user
 from app.api.middleware import limiter
 from app.container import AppContainer
 from app.domain.exceptions import ValidationError
-from app.domain.models import AttachmentPayload, Campaign, EmailJob, PacingConfig, User
+from app.domain.models import AttachmentPayload, Campaign, EmailJob, User
 from app.services.bulk_parser import BulkParseResult
 from app.services.dispatch_service import DraftItemInput, RenderedPreviewItem
 
@@ -41,7 +41,6 @@ class DispatchPayloadInput(BaseModel):
     template_subject: str = ""
     template_body_html: str = ""
     template_body_text: str = ""
-    pacing: PacingConfig = Field(default_factory=PacingConfig)
     attachment_manifest: list[AttachmentSpecInput] = Field(default_factory=list)
 
 
@@ -117,7 +116,6 @@ async def dispatch_campaign(
         template_subject=payload.template_subject,
         template_body_html=payload.template_body_html,
         template_body_text=payload.template_body_text,
-        pacing=payload.pacing,
         attachments=in_memory_attachments,
     )
 

@@ -83,14 +83,6 @@ class EmailDraft(BaseModel):
     attachment_names: list[str] = Field(default_factory=list)
 
 
-class PacingConfig(BaseModel):
-    """Sending cadence configuration to protect domain deliverability."""
-
-    min_delay_sec: float = Field(default=3.0, ge=0.0, le=60.0)
-    max_delay_sec: float = Field(default=6.0, ge=0.0, le=120.0)
-    interleave_domains: bool = True
-
-
 class CampaignStats(BaseModel):
     """Aggregated progress counters for a campaign."""
 
@@ -108,7 +100,7 @@ class Campaign(BaseModel):
     sender_account_id: str
     title: str
     status: Literal["dispatching", "completed", "partial_failure", "cancelled"] = "dispatching"
-    pacing: PacingConfig = Field(default_factory=PacingConfig)
+    send_delay_sec: float = 6.0
     attachment_audit: list[AttachmentAudit] = Field(default_factory=list)
     stats: CampaignStats = Field(default_factory=CampaignStats)
     created_at: datetime = Field(default_factory=utc_now)

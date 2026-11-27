@@ -23,7 +23,7 @@ from app.services.auth_service import AuthService
 from app.services.bulk_parser import BulkInputParser
 from app.services.dispatch_service import DispatchService
 from app.services.mime_builder import MimeBuilder
-from app.services.pacer import JitterPacer
+from app.services.pacer import SendPacer
 from app.services.template_engine import TemplateEngine
 
 
@@ -180,6 +180,7 @@ def test_settings() -> Settings:
         allowed_origins="http://localhost:5173",
         allowed_emails="owner@company.com",
         max_daily_emails=50,
+        send_delay_seconds=0.0,
         session_secret_key="test-session-secret-key-at-least-32-chars-long",
         token_encryption_key=Fernet.generate_key().decode("utf-8"),
         google_client_id="test-google-client-id",
@@ -211,7 +212,7 @@ def test_container(test_settings: Settings) -> AppContainer:
     mime_builder = MimeBuilder()
     email_provider = FakeEmailProvider()
     sse_bus = SSEProgressBus()
-    pacer = JitterPacer()
+    pacer = SendPacer(delay_seconds=test_settings.send_delay_seconds)
     dispatch_service = DispatchService(
         account_repo=account_repo,
         campaign_repo=campaign_repo,

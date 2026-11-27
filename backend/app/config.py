@@ -20,9 +20,10 @@ class Settings(BaseSettings):
     backend_url: str = "http://localhost:8000"
     allowed_origins: str = "http://localhost:5173"
 
-    # Access Control
+    # Access Control & Anti-Spam Pacing
     allowed_emails: str = ""
     max_daily_emails: int = Field(default=50, ge=1, le=500)
+    send_delay_seconds: float = Field(default=6.0, ge=0.0, le=60.0)
 
     # Cryptography & Sessions
     session_secret_key: str = Field(

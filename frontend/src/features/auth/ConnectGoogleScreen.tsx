@@ -72,9 +72,10 @@ export function ConnectGoogleScreen({ error }: ConnectGoogleScreenProps) {
             <div className="flex items-start gap-3">
               <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
               <div>
-                <p className="font-medium">Smart Domain Interleaving &amp; Pacing</p>
+                <p className="font-medium">Automatic 6-Second Anti-Spam Pacing</p>
                 <p className="text-xs text-muted-foreground">
-                  Automatic jitter and domain rotation protect deliverability for 30–50 daily sends.
+                  Emails dispatch sequentially with a built-in 6-second interval between sends to
+                  protect deliverability.
                 </p>
               </div>
             </div>

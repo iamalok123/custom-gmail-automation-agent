@@ -10,7 +10,7 @@ import {
   validateAttachmentFile,
   validateRecipientRows,
 } from '@/lib/studioHelpers'
-import type { AttachmentScope, PacingConfig } from '@/types/api'
+import type { AttachmentScope } from '@/types/api'
 
 export type AuthoringMode = 'template' | 'custom_bulk'
 
@@ -34,11 +34,6 @@ export function useStudioState() {
     },
   ])
   const [attachments, setAttachments] = React.useState<StudioAttachmentItem[]>([])
-  const [pacing, setPacing] = React.useState<PacingConfig>({
-    min_delay_sec: 3,
-    max_delay_sec: 6,
-    interleave_domains: true,
-  })
 
   const templateBodyText = React.useMemo(
     () => stripHtmlToText(templateBodyHtml),
@@ -171,8 +166,6 @@ export function useStudioState() {
     uniqueGroups,
     attachments,
     totalAttachmentBytes,
-    pacing,
-    setPacing,
     addEmptyRow,
     updateRow,
     removeRow,

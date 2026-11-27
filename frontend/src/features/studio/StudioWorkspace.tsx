@@ -7,7 +7,6 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { AttachmentDropzone } from '@/features/attachments/AttachmentDropzone'
 import { ComposerPanel } from '@/features/composer/ComposerPanel'
-import { PacingSettingsCard } from '@/features/composer/PacingSettingsCard'
 import { DispatchMonitorDialog } from '@/features/dispatch/DispatchMonitorDialog'
 import { PreviewDrawer } from '@/features/preview/PreviewDrawer'
 import { RecipientsPanel } from '@/features/recipients/RecipientsPanel'
@@ -41,7 +40,6 @@ export function StudioWorkspace() {
         template_subject: studio.templateSubject,
         template_body_html: studio.templateBodyHtml,
         template_body_text: studio.templateBodyText,
-        pacing: studio.pacing,
         attachment_manifest: studio.attachments.map((a) => ({
           filename: a.file.name,
           scope: a.scope,
@@ -88,7 +86,6 @@ export function StudioWorkspace() {
             onTemplateBodyHtmlChange={studio.setTemplateBodyHtml}
             extraVariables={extraVariables}
           />
-          <PacingSettingsCard pacing={studio.pacing} onChange={studio.setPacing} />
         </div>
 
         <div className="space-y-6 lg:col-span-7">

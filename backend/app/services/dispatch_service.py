@@ -19,7 +19,6 @@ from app.domain.models import (
     Campaign,
     CampaignStats,
     EmailJob,
-    PacingConfig,
     SenderAccount,
     SendResult,
     User,
@@ -33,7 +32,7 @@ from app.domain.ports import (
     QuotaRepository,
 )
 from app.services.attachment_guard import AttachmentGuard, TransientAttachmentRegistry
-from app.services.pacer import JitterPacer, interleave_by_domain
+from app.services.pacer import SendPacer
 from app.services.template_engine import TemplateEngine, html_to_plain_text
 
 
@@ -76,7 +75,7 @@ class DispatchService:
         template_engine: TemplateEngine,
         attachment_guard: AttachmentGuard,
         attachment_registry: TransientAttachmentRegistry,
-        pacer: JitterPacer,
+        pacer: SendPacer,
         sse_bus: SSEProgressBus,
     ) -> None:
         self._account_repo = account_repo
@@ -166,7 +165,6 @@ class DispatchService:
         template_subject: str,
         template_body_html: str,
         template_body_text: str,
-        pacing: PacingConfig,
         attachments: list[AttachmentPayload],
     ) -> Campaign:
         if not items:
@@ -243,7 +241,7 @@ class DispatchService:
                 sender_account_id=account.id,
                 title=title.strip() or f"Batch ({len(jobs)} recipients)",
                 status="dispatching",
-                pacing=pacing,
+                send_delay_sec=self._pacer.delay_seconds,
                 attachment_audit=self._attachment_guard.to_audit_metadata(attachments),
                 stats=CampaignStats(total=len(jobs), sent=0, failed=0, pending=len(jobs)),
             )
@@ -287,14 +285,13 @@ class DispatchService:
         sent = 0
         failed = 0
         pending = len(jobs)
-        ordered_jobs = interleave_by_domain(jobs) if campaign.pacing.interleave_domains else jobs
 
         try:
             account = await self._account_repo.get_by_user_id(campaign.user_id)
             if account is None or account.id != account_id:
                 raise ProviderAuthError("Sender account is unavailable.")
 
-            for index, job in enumerate(ordered_jobs):
+            for index, job in enumerate(jobs):
                 if cancel_event.is_set():
                     break
 
@@ -402,12 +399,8 @@ class DispatchService:
                     campaign.id, status="dispatching", stats=stats_dict
                 )
 
-                if index < len(ordered_jobs) - 1 and not cancel_event.is_set():
-                    await self._pacer.wait_next(
-                        campaign.pacing.min_delay_sec,
-                        campaign.pacing.max_delay_sec,
-                        cancel_event,
-                    )
+                if index < len(jobs) - 1 and not cancel_event.is_set():
+                    await self._pacer.wait_next(cancel_event)
 
             final_status = (
                 "cancelled"
