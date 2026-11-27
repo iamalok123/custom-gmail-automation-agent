@@ -39,11 +39,12 @@ class MongoUserRepository:
 
     async def upsert_user(self, user: User) -> User:
         data = user.model_dump()
+        created_at = data.pop("created_at", user.created_at)
         data["email"] = user.email.lower()
         data["updated_at"] = utc_now()
         await self._col.update_one(
             {"email": data["email"]},
-            {"$set": data, "$setOnInsert": {"created_at": user.created_at}},
+            {"$set": data, "$setOnInsert": {"created_at": created_at}},
             upsert=True,
         )
         stored = await self.get_by_email(data["email"])
