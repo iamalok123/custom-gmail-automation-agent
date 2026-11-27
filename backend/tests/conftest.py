@@ -11,6 +11,7 @@ from app.container import AppContainer
 from app.domain.models import (
     AttachmentPayload,
     Campaign,
+    CampaignStats,
     EmailJob,
     EmailTemplate,
     SenderAccount,
@@ -101,7 +102,7 @@ class FakeCampaignRepo:
         c = self.items.get(campaign_id)
         if c:
             self.items[campaign_id] = c.model_copy(
-                update={"status": status, "stats": stats}
+                update={"status": status, "stats": CampaignStats(**stats)}
             )
 
 
