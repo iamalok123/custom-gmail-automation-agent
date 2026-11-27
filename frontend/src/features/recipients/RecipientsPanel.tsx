@@ -83,7 +83,7 @@ export function RecipientsPanel({
                 variables: { ...row.original.variables, name: e.target.value },
               })
             }
-            className="h-8 min-w-[120px] text-xs"
+            className="h-8 w-full px-2 text-xs"
           />
         ),
       },
@@ -99,13 +99,13 @@ export function RecipientsPanel({
             data-lpignore="true"
             value={row.original.recipient_email}
             onChange={(e) => onUpdateRow(row.original.id, { recipient_email: e.target.value })}
-            className="h-8 min-w-[190px] text-xs"
+            className="h-8 w-full px-2 text-xs"
           />
         ),
       },
       {
         id: 'group_tag',
-        header: 'Group / Company',
+        header: 'Group',
         cell: ({ row }) => (
           <Input
             aria-label={`Group for row ${row.index + 1}`}
@@ -113,7 +113,7 @@ export function RecipientsPanel({
             autoComplete="off"
             value={row.original.group_tag}
             onChange={(e) => onUpdateRow(row.original.id, { group_tag: e.target.value })}
-            className="h-8 min-w-[110px] text-xs"
+            className="h-8 w-full px-2 text-xs"
           />
         ),
       },
@@ -236,18 +236,30 @@ export function RecipientsPanel({
           </Select>
         </div>
 
-        <div className="max-h-[340px] overflow-y-auto rounded-lg border">
-          <Table>
+        <div className="max-h-[340px] overflow-y-auto overflow-x-hidden rounded-lg border">
+          <Table className="w-full table-fixed">
             <TableHeader>
               {table.getHeaderGroups().map((hg) => (
                 <TableRow key={hg.id}>
-                  {hg.headers.map((header) => (
-                    <TableHead key={header.id}>
-                      {header.isPlaceholder
-                        ? null
-                        : flexRender(header.column.columnDef.header, header.getContext())}
-                    </TableHead>
-                  ))}
+                  {hg.headers.map((header) => {
+                    const widthClass =
+                      header.id === 'recipient_name'
+                        ? 'w-[21%]'
+                        : header.id === 'recipient_email'
+                          ? 'w-[34%]'
+                          : header.id === 'group_tag'
+                            ? 'w-[17%]'
+                            : header.id === 'status'
+                              ? 'w-[16%]'
+                              : 'w-[12%]'
+                    return (
+                      <TableHead key={header.id} className={`px-2 ${widthClass}`}>
+                        {header.isPlaceholder
+                          ? null
+                          : flexRender(header.column.columnDef.header, header.getContext())}
+                      </TableHead>
+                    )
+                  })}
                 </TableRow>
               ))}
             </TableHeader>
@@ -256,7 +268,7 @@ export function RecipientsPanel({
                 table.getRowModel().rows.map((row) => (
                   <TableRow key={row.original.id}>
                     {row.getVisibleCells().map((cell) => (
-                      <TableCell key={cell.id}>
+                      <TableCell key={cell.id} className="px-2 py-2">
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}
                       </TableCell>
                     ))}
