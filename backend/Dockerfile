@@ -18,7 +18,9 @@ FROM python:3.12-slim-bookworm AS runtime
 
 WORKDIR /app
 
-RUN groupadd --gid 10001 appgroup \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 10001 appgroup \
     && useradd --uid 10001 --gid appgroup --shell /sbin/nologin --create-home appuser
 
 COPY --from=builder --chown=appuser:appgroup /app/.venv /app/.venv
@@ -34,7 +36,7 @@ USER appuser
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-    CMD python -c "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\", \"8000\")}/healthz', timeout=3)"
+    CMD python -c "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\", \"8000\")}/health', timeout=3)"
 
 # Single worker (--workers 1) intentionally preserves the in-memory RAM attachment
 # registry during active dispatches (Zero-Storage PDF Policy).

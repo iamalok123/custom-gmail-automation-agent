@@ -1,3 +1,6 @@
+from typing import Any
+
+import certifi
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
 from pymongo import ASCENDING, DESCENDING
 
@@ -6,9 +9,12 @@ class MongoDatabaseManager:
     """Manages async Motor MongoDB client lifecycle and collection indexes."""
 
     def __init__(self, uri: str, db_name: str) -> None:
+        client_kwargs: dict[str, Any] = {"serverSelectionTimeoutMS": 10000}
+        if uri.startswith("mongodb+srv://") or "tls=true" in uri.lower():
+            client_kwargs["tlsCAFile"] = certifi.where()
+
         self._client: AsyncIOMotorClient[dict[str, object]] = AsyncIOMotorClient(
-            uri,
-            serverSelectionTimeoutMS=5000,
+            uri, **client_kwargs
         )
         self._db: AsyncIOMotorDatabase[dict[str, object]] = self._client[db_name]
 

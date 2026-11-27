@@ -1,6 +1,6 @@
 # Custom Email Agent — Gmail OAuth 2.0 Studio
 
-A personal, production-ready **Mass Custom Email Agent** built with **React + TypeScript + Tailwind CSS + ShadCN UI** on the frontend and **FastAPI (Python 3.12) + MongoDB** on the backend, adhering strictly to **SOLID**, **DRY**, and **Ports & Adapters** architecture.
+A personal, production-ready **Mass Custom Email Agent** built with **React + TypeScript + Tailwind CSS + ShadCN UI** on the frontend and **FastAPI (Python 3.12) + MongoDB Atlas** on the backend, following **SOLID**, **DRY**, and **Ports & Adapters** architecture.
 
 ---
 
@@ -9,70 +9,55 @@ A personal, production-ready **Mass Custom Email Agent** built with **React + Ty
 1. **Mixed Recipient Scenarios in One Studio**
    - **Shared Template + `{{name}}`:** Send identical Subject/Body copy to 20+ recipients while personalizing `{{name}}` (and custom variables like `{{company}}` or `{{role}}`) in both the Subject and Body.
    - **Custom Bulk Paste:** Import CSV, TSV (Excel/Google Sheets), JSON, or pipe-delimited rows (`email | name | subject | body | group`) with inline table editing and per-recipient overrides.
-   - **Mixed Batches & Domain Interleaving:** Combine templated and custom emails in one batch, group recipients by company/tag, and automatically interleave recipient domains with randomized jitter delays (`3s–6s` default) to protect deliverability.
+   - **Mixed Batches & Domain Interleaving:** Combine templated and custom emails in one batch, group recipients by company/tag, and automatically interleave recipient domains with randomized jitter delays (`3s–6s` default).
 2. **Zero-Storage PDF & File Attachments**
-   - Uploaded PDFs stay strictly in **browser memory** during authoring/preview and are streamed over `multipart/form-data` into **backend RAM only** for active dispatch.
-   - Attachments are validated by magic bytes (`%PDF-`), embedded directly into MIME payloads for the Gmail API, and **purged immediately in a `finally:` block** after dispatch—never written to disk, `/tmp`, or MongoDB. MongoDB logs metadata only (`filename`, `mime_type`, `size_bytes`).
+   - Uploaded PDFs stay strictly in **browser memory** during authoring/preview and stream over `multipart/form-data` into **backend RAM only** for active dispatch.
+   - Attachments are validated by magic bytes (`%PDF-`), embedded directly into MIME payloads for Gmail API, and **purged immediately in a `finally:` block** after dispatch. MongoDB stores metadata only (`filename`, `mime_type`, `size_bytes`).
 3. **Live Pre-Flight Preview, SSE Progress & History**
-   - Step through every rendered email (`DOMPurify`-sanitized HTML + plain text fallback) before sending.
-   - Monitor live per-recipient status via Server-Sent Events (SSE), cancel mid-batch, retry failed recipients, and inspect delivery audit logs + Gmail Message IDs in History.
+   - Inspect every rendered email (`DOMPurify`-sanitized HTML + plain-text fallback) before sending.
+   - Monitor live per-recipient progress via Server-Sent Events (SSE), cancel mid-batch, retry failed recipients, and inspect delivery logs + Gmail Message IDs in History.
 
 ---
 
-## Architecture Overview
+## Separate Environment Structure
 
-- **`backend/app/domain/`**: Pure domain models, typed exceptions, and `Protocol` ports (`EmailProvider`, `TokenCipher`, `UserRepository`, `AccountRepository`, `TemplateRepository`, `CampaignRepository`, `EmailJobRepository`, `QuotaRepository`, `ProgressPublisher`).
-- **`backend/app/services/`**: Single-responsibility services (`AuthService`, `TemplateEngine`, `BulkInputParser`, `AttachmentGuard`, `MimeBuilder`, `JitterPacer`, `DispatchService`).
-- **`backend/app/adapters/`**: Swappable infrastructure adapters (`GmailApiProvider`, `MongoRepositories`, `FernetTokenCipher`, `SessionManager`, `SSEProgressBus`).
-- **`frontend/src/`**: Modular React + TypeScript + ShadCN UI (`AppShell`, `ConnectGoogleScreen`, `ComposerPanel` with TipTap + `cmdk`, `RecipientsPanel` with `@tanstack/react-table`, `AttachmentDropzone`, `PreviewDrawer`, `DispatchMonitorDialog`, `CampaignHistoryView`).
-
----
-
-## Security Highlights
-
-- **Least-Privilege Google OAuth 2.0 + PKCE (`S256`):** Requests only `gmail.send`, `openid`, `email`, and `profile`.
-- **Fail-Closed Allowlist (`ALLOWED_EMAILS`):** Rejects any Google account not explicitly listed in `.env` with `403 Forbidden`.
-- **Encrypted Tokens & HttpOnly Cookies:** OAuth tokens are encrypted at rest in MongoDB using **Fernet** (`TOKEN_ENCRYPTION_KEY`); browser sessions use signed `HttpOnly` cookies (never `localStorage`).
-- **Production Fail-Fast Guard:** Setting `ENVIRONMENT=production` refuses to boot with insecure dev defaults or empty `ALLOWED_EMAILS`.
-- **Injection & Quota Safeguards:** Blocks `\r\n` MIME header injection, sanitizes HTML via `nh3` + `DOMPurify`, enforces magic-byte PDF validation, rate-limits endpoints, and caps daily sends (`MAX_DAILY_EMAILS=50`).
+Environment files are strictly separated per service (no root `.env` or `.env.example`):
+- **Backend:** `backend/.env.example` → `backend/.env` (gitignored)
+- **Frontend:** `frontend/.env.example` → `frontend/.env` (gitignored)
 
 ---
 
 ## Local Development Setup
 
-### 1. Prerequisites
-- Python 3.12 + `uv`
-- Node.js 20+ (`npm`)
-- MongoDB (local via `docker compose up -d` or a **MongoDB Atlas** connection string)
-- Google Cloud Console OAuth 2.0 Web Client credentials
+### 1. MongoDB Atlas Setup (Free Forever M0)
+1. Sign in to [MongoDB Atlas](https://www.mongodb.com/atlas) and create a free **M0** cluster.
+2. Create a database user (`username` + `password`).
+3. Under **Network Access**, allow your local IP (and `0.0.0.0/0` when deploying to Render free tier, since Render free outbound IPs are dynamic).
+4. Copy the connection string (`mongodb+srv://<user>:<password>@<cluster>.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`).
 
-### 2. Google Cloud Console Setup
-1. Create a project in [Google Cloud Console](https://console.cloud.google.com/).
-2. Enable the **Gmail API**.
-3. Configure **OAuth consent screen** (External with your email added as a **Test User**, or **Internal** if using Google Workspace) and add scope `https://www.googleapis.com/auth/gmail.send`.
-4. Create **OAuth 2.0 Client ID (Web application)**:
-   - **Authorized JavaScript origins:** `http://localhost:5173` (plus your deployed Vercel URL later)
-   - **Authorized redirect URIs:** `http://localhost:8000/api/v1/auth/google/callback` (plus your deployed callback URL)
+### 2. Google Cloud Console Setup (Gmail OAuth 2.0)
+1. Create a project in [Google Cloud Console](https://console.cloud.google.com/) and enable **Gmail API**.
+2. Configure **OAuth consent screen** (External with your Gmail added under **Test users**, or **Internal** if using Google Workspace) and add scope `https://www.googleapis.com/auth/gmail.send`.
+3. Create **OAuth 2.0 Client ID (Web application)**:
+   - **Authorized JavaScript origins:**
+     - `http://localhost:5173`
+     - `https://your-frontend.vercel.app` (after Vercel deploy)
+   - **Authorized redirect URIs:**
+     - `http://localhost:8000/api/v1/auth/google/callback`
+     - `https://your-backend.onrender.com/api/v1/auth/google/callback` (after Render deploy)
 
-### 3. Configure `.env` Files
-Generate strong secrets:
+### 3. Configure `backend/.env` and `frontend/.env`
+- Fill in `ALLOWED_EMAILS`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `MONGODB_URI` in `backend/.env`.
+- Keep `frontend/.env` pointing to `VITE_API_BASE_URL=http://localhost:8000` for local development.
+
+### 4. Run Locally
 ```bash
-python -c "import secrets; print('SESSION_SECRET_KEY=' + secrets.token_urlsafe(32))"
-python -c "from cryptography.fernet import Fernet; print('TOKEN_ENCRYPTION_KEY=' + Fernet.generate_key().decode())"
-```
-Copy `backend/.env.example` to `backend/.env` and fill in `ALLOWED_EMAILS`, `SESSION_SECRET_KEY`, `TOKEN_ENCRYPTION_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `MONGODB_URI`.
-
-### 4. Start Services
-```bash
-# 1. Start local MongoDB (skip if using MongoDB Atlas)
-docker compose up -d
-
-# 2. Start Backend (from backend/)
+# Backend (from backend/)
 cd backend
 uv sync
 uv run uvicorn app.main:app --reload --port 8000
 
-# 3. Start Frontend (from frontend/)
+# Frontend (from frontend/)
 cd frontend
 npm install
 npm run dev
@@ -81,48 +66,51 @@ Open `http://localhost:5173`.
 
 ---
 
-## Production Deployment Guide
+## Free-Forever Production Deployment
 
-### 1. Database — MongoDB Atlas
-Create a free M0 cluster, create a database user, restrict network access (or configure your backend host egress), and copy the `mongodb+srv://...` URI.
+### 1. Deploy Backend on Render (Free Web Service)
+1. Push your repo to GitHub (verify `backend/.env` and `frontend/.env` are NOT tracked).
+2. In Render → **New Web Service** → connect your repo:
+   - **Root Directory:** `backend`
+   - **Runtime:** `Docker` (uses `backend/Dockerfile` with `--workers 1`)
+   - **Instance Type:** `Free`
+3. Add **Environment Variables** in Render Dashboard:
+   - `ENVIRONMENT=production`
+   - `FRONTEND_URL=https://your-frontend.vercel.app`
+   - `BACKEND_URL=https://your-backend.onrender.com`
+   - `ALLOWED_ORIGINS=https://your-frontend.vercel.app`
+   - `ALLOWED_EMAILS=you@gmail.com`
+   - `MAX_DAILY_EMAILS=50`
+   - `SESSION_SECRET_KEY=<generate new 32+ char prod secret>`
+   - `TOKEN_ENCRYPTION_KEY=<generate new Fernet key for prod>`
+   - `SESSION_COOKIE_SAMESITE=none`
+   - `GOOGLE_CLIENT_ID=<your-client-id>`
+   - `GOOGLE_CLIENT_SECRET=<your-client-secret>`
+   - `GOOGLE_REDIRECT_URI=https://your-backend.onrender.com/api/v1/auth/google/callback`
+   - `MONGODB_URI=<your-mongodb-atlas-uri>`
+   - `MONGODB_DB_NAME=custom_email_agent`
+4. **Keep-Alive Cron Job (10-Minute Interval):**
+   - Render Free sleeps after 15 minutes of inactivity. Set up a free cron ping on **cron-job.org** or **UptimeRobot** every **10 minutes** hitting:
+     - `GET https://your-backend.onrender.com/health` (or `HEAD /health`)
 
-### 2. Backend — Render / Railway / Fly.io (Docker)
-Deploy `backend/` using [backend/Dockerfile](backend/Dockerfile).
-- Keep `--workers 1` (already configured in `Dockerfile`) so active batches share the in-memory RAM attachment registry.
-- Set environment variables:
-  - `ENVIRONMENT=production`
-  - `FRONTEND_URL=https://your-app.vercel.app`
-  - `BACKEND_URL=https://your-api.onrender.com`
-  - `ALLOWED_ORIGINS=https://your-app.vercel.app`
-  - `ALLOWED_EMAILS=you@gmail.com`
-  - `SESSION_SECRET_KEY=<generated>`
-  - `TOKEN_ENCRYPTION_KEY=<generated>`
-  - `GOOGLE_CLIENT_ID=...`
-  - `GOOGLE_CLIENT_SECRET=...`
-  - `GOOGLE_REDIRECT_URI=https://your-api.onrender.com/api/v1/auth/google/callback`
-  - `SESSION_COOKIE_SAMESITE=none` *(required if frontend and backend are on different domains; use `lax` if proxying `/api/*` through Vercel or sharing a parent domain like `app.yourdomain.com` + `api.yourdomain.com`)*
-  - `MONGODB_URI=<atlas-uri>`
-
-### 3. Frontend — Vercel
-Deploy `frontend/` (Root Directory: `frontend`):
-- Build command: `npm run build`, Output directory: `dist`
-- Set `VITE_API_BASE_URL=https://your-api.onrender.com`
-- Add `https://your-api.onrender.com/api/v1/auth/google/callback` to Google Cloud Console's **Authorized redirect URIs**.
+### 2. Deploy Frontend on Vercel (Hobby / Free)
+1. In Vercel → **Add New Project** → import your repo:
+   - **Root Directory:** `frontend`
+   - **Framework Preset:** `Vite`
+   - **Build Command:** `npm run build`
+   - **Output Directory:** `dist`
+2. Add **Environment Variable**:
+   - `VITE_API_BASE_URL=https://your-backend.onrender.com`
+3. Deploy, then copy your Vercel URL into Render's `FRONTEND_URL` & `ALLOWED_ORIGINS` and Google Cloud Console's **Authorized JavaScript origins**.
 
 ---
 
-## Running Verification Suites
+## Verification Suites
 
 ```bash
-# Backend unit & integration tests, lint, and strict type checking
-cd backend
-uv run pytest -v
-uv run ruff check .
-uv run mypy app
+# Backend
+cd backend && uv run pytest -v && uv run ruff check . && uv run mypy app
 
-# Frontend lint, Vitest component/unit tests, and TypeScript + Vite build
-cd frontend
-npm run lint
-npm run test
-npm run build
+# Frontend
+cd frontend && npm run lint && npm run test && npm run build
 ```

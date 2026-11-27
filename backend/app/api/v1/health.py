@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from fastapi.responses import JSONResponse
 
 from app.api.deps import get_container
@@ -7,10 +7,18 @@ from app.container import AppContainer
 router = APIRouter(tags=["health"])
 
 
+@router.get("/health")
 @router.get("/healthz")
-async def healthz() -> JSONResponse:
-    """Liveness probe endpoint."""
+async def health() -> JSONResponse:
+    """Lightweight liveness endpoint for Render cron keep-alive and container probes."""
     return JSONResponse({"status": "ok", "service": "custom-email-agent-backend"})
+
+
+@router.head("/health", status_code=200)
+@router.head("/healthz", status_code=200)
+async def health_head() -> Response:
+    """HEAD probe support for external cron monitors (e.g. cron-job.org / UptimeRobot)."""
+    return Response(status_code=200)
 
 
 @router.get("/api/v1/health/ready")

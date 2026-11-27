@@ -136,7 +136,16 @@ async def logout(
     response: Response,
     container: AppContainer = Depends(get_container),
 ) -> Response:
-    """Clear the HttpOnly session cookie."""
-    response.delete_cookie(key=container.settings.session_cookie_name, path="/")
+    """Clear the HttpOnly session cookie with matching SameSite/Secure attributes."""
+    cookie_secure = container.settings.is_production or (
+        container.settings.session_cookie_samesite == "none"
+    )
+    response.delete_cookie(
+        key=container.settings.session_cookie_name,
+        httponly=True,
+        secure=cookie_secure,
+        samesite=container.settings.session_cookie_samesite,
+        path="/",
+    )
     response.status_code = status.HTTP_204_NO_CONTENT
     return response
