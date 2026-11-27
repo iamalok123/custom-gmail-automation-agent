@@ -75,6 +75,7 @@ export function RecipientsPanel({
           <Input
             aria-label={`Name for row ${row.index + 1}`}
             placeholder="Alex Morgan"
+            autoComplete="off"
             value={row.original.recipient_name}
             onChange={(e) =>
               onUpdateRow(row.original.id, {
@@ -82,7 +83,7 @@ export function RecipientsPanel({
                 variables: { ...row.original.variables, name: e.target.value },
               })
             }
-            className="h-8 text-xs"
+            className="h-8 min-w-[120px] text-xs"
           />
         ),
       },
@@ -94,9 +95,11 @@ export function RecipientsPanel({
             aria-label={`Email for row ${row.index + 1}`}
             type="email"
             placeholder="alex@company.com"
+            autoComplete="off"
+            data-lpignore="true"
             value={row.original.recipient_email}
             onChange={(e) => onUpdateRow(row.original.id, { recipient_email: e.target.value })}
-            className="h-8 text-xs"
+            className="h-8 min-w-[190px] text-xs"
           />
         ),
       },
@@ -107,9 +110,10 @@ export function RecipientsPanel({
           <Input
             aria-label={`Group for row ${row.index + 1}`}
             placeholder="Company A"
+            autoComplete="off"
             value={row.original.group_tag}
             onChange={(e) => onUpdateRow(row.original.id, { group_tag: e.target.value })}
-            className="h-8 text-xs"
+            className="h-8 min-w-[110px] text-xs"
           />
         ),
       },
@@ -186,20 +190,20 @@ export function RecipientsPanel({
 
   return (
     <Card className="flex flex-col">
-      <CardHeader className="flex flex-col gap-3 space-y-0 pb-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="space-y-1">
+      <CardHeader className="flex flex-col gap-3 space-y-0 pb-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 space-y-1">
           <CardTitle className="flex items-center gap-2 text-lg">
             <Users className="h-4 w-4 text-primary" />
             Recipients ({rows.length})
           </CardTitle>
           <CardDescription>
-            Edit inline, tag groups, or click the edit icon to set custom Subject/Body per user.
+            Edit inline, tag groups, or click the edit icon for custom Subject/Body per user.
           </CardDescription>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <BulkPasteDialog onImport={onImportRows} />
-          <Button type="button" size="sm" onClick={onAddRow} className="gap-1.5">
+          <Button type="button" size="sm" onClick={onAddRow} className="gap-1.5 whitespace-nowrap">
             <Plus className="h-3.5 w-3.5" />
             Add Row
           </Button>
@@ -232,7 +236,7 @@ export function RecipientsPanel({
           </Select>
         </div>
 
-        <div className="rounded-lg border">
+        <div className="max-h-[340px] overflow-y-auto rounded-lg border">
           <Table>
             <TableHeader>
               {table.getHeaderGroups().map((hg) => (

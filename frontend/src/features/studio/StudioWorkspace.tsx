@@ -74,8 +74,8 @@ export function StudioWorkspace() {
   }
 
   return (
-    <div className="space-y-6 pb-16">
-      <div className="grid gap-6 lg:grid-cols-12">
+    <div className="space-y-6">
+      <div className="grid items-start gap-6 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-5">
           <ComposerPanel
             campaignTitle={studio.campaignTitle}
@@ -88,19 +88,10 @@ export function StudioWorkspace() {
             onTemplateBodyHtmlChange={studio.setTemplateBodyHtml}
             extraVariables={extraVariables}
           />
-          <AttachmentDropzone
-            attachments={studio.attachments}
-            totalBytes={studio.totalAttachmentBytes}
-            uniqueGroups={studio.uniqueGroups}
-            recipients={studio.recipients}
-            onAddFiles={studio.addAttachments}
-            onUpdateScope={studio.updateAttachmentScope}
-            onRemove={studio.removeAttachment}
-          />
           <PacingSettingsCard pacing={studio.pacing} onChange={studio.setPacing} />
         </div>
 
-        <div className="lg:col-span-7">
+        <div className="space-y-6 lg:col-span-7">
           <RecipientsPanel
             rows={studio.recipients}
             rowIssues={studio.rowIssues}
@@ -110,11 +101,20 @@ export function StudioWorkspace() {
             onRemoveRow={studio.removeRow}
             onImportRows={studio.importRows}
           />
+          <AttachmentDropzone
+            attachments={studio.attachments}
+            totalBytes={studio.totalAttachmentBytes}
+            uniqueGroups={studio.uniqueGroups}
+            recipients={studio.recipients}
+            onAddFiles={studio.addAttachments}
+            onUpdateScope={studio.updateAttachmentScope}
+            onRemove={studio.removeAttachment}
+          />
         </div>
       </div>
 
       {/* Pre-Flight Summary Action Bar */}
-      <div className="sticky bottom-4 z-30 flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-background/95 p-4 shadow-lg backdrop-blur-sm">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-4 shadow-xs">
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <Badge variant="secondary">{studio.recipients.length} recipient(s)</Badge>
           <Badge variant="outline">{studio.uniqueGroups.length} group(s)</Badge>

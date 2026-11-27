@@ -19,17 +19,18 @@ export function PacingSettingsCard({ pacing, onChange }: PacingSettingsCardProps
           <Gauge className="h-4 w-4 text-primary" />
           Deliverability &amp; Pacing
         </CardTitle>
-        <CardDescription>
-          Protects inbox placement when sending to multiple corporate domains or 20+ recipients at
-          one company.
+        <CardDescription className="text-xs">
+          Interleaves corporate domains and spaces sends to protect inbox placement.
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
+      <CardContent className="space-y-3">
+        <div className="flex items-center justify-between gap-3 rounded-lg border p-2.5">
           <div className="space-y-0.5">
-            <Label htmlFor="interleave-switch">Domain Interleaving</Label>
-            <p className="text-xs text-muted-foreground">
-              Alternates recipients across domains (e.g., Company A → Company B → Gmail).
+            <Label htmlFor="interleave-switch" className="text-xs font-medium">
+              Domain Interleaving
+            </Label>
+            <p className="text-[11px] text-muted-foreground">
+              Alternates across domains (Company A → Company B → Gmail).
             </p>
           </div>
           <Switch
@@ -40,28 +41,34 @@ export function PacingSettingsCard({ pacing, onChange }: PacingSettingsCardProps
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="min-delay">Min Delay (sec)</Label>
+          <div className="space-y-1">
+            <Label htmlFor="min-delay" className="text-xs">
+              Min Delay (sec)
+            </Label>
             <Input
               id="min-delay"
               type="number"
               min={0}
               max={60}
               step={0.5}
+              className="h-8 text-xs"
               value={pacing.min_delay_sec}
               onChange={(e) =>
                 onChange({ ...pacing, min_delay_sec: Math.max(0, Number(e.target.value) || 0) })
               }
             />
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="max-delay">Max Delay (sec)</Label>
+          <div className="space-y-1">
+            <Label htmlFor="max-delay" className="text-xs">
+              Max Delay (sec)
+            </Label>
             <Input
               id="max-delay"
               type="number"
               min={0}
               max={120}
               step={0.5}
+              className="h-8 text-xs"
               value={pacing.max_delay_sec}
               onChange={(e) =>
                 onChange({

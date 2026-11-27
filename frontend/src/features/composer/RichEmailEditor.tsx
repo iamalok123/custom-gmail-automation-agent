@@ -36,7 +36,7 @@ export function RichEmailEditor({
     editorProps: {
       attributes: {
         class:
-          'min-h-[210px] w-full px-3 py-2.5 text-sm leading-relaxed focus:outline-none [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_a]:text-primary [&_a]:underline',
+          'min-h-[170px] w-full px-3 py-2.5 text-sm leading-relaxed focus:outline-none [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_a]:text-primary [&_a]:underline',
       },
     },
   })
