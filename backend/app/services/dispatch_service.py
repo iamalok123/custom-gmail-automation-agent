@@ -107,8 +107,9 @@ class DispatchService:
 
         for item in items:
             raw_subject = item.subject.strip() or template_subject.strip()
-            raw_html = item.body_html.strip() or template_body_html.strip()
-            raw_text = item.body_text.strip() or template_body_text.strip()
+            has_custom_body = bool(item.body_html.strip() or item.body_text.strip())
+            raw_html = item.body_html.strip() if has_custom_body else template_body_html.strip()
+            raw_text = item.body_text.strip() if has_custom_body else template_body_text.strip()
             if not raw_text and raw_html:
                 raw_text = html_to_plain_text(raw_html)
 

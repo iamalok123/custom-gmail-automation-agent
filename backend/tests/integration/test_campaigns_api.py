@@ -137,3 +137,35 @@ async def test_templates_crud_endpoints(
 
         del_resp = client.delete(f"/api/v1/templates/{tpl_id}")
         assert del_resp.status_code == 204
+
+
+async def test_preview_custom_body_text_does_not_leak_template_html(
+    test_settings: Settings, test_container: AppContainer
+) -> None:
+    _user, cookie = await _seed_authenticated_user(test_container)
+    app = create_app(settings=test_settings, container_override=test_container)
+
+    with TestClient(app) as client:
+        client.cookies.set(test_settings.session_cookie_name, cookie)
+        resp = client.post(
+            "/api/v1/campaigns/preview",
+            json={
+                "template_subject": "Hi {{name}}",
+                "template_body_html": "<p>Template HTML {{company}}</p>",
+                "template_body_text": "Template text {{company}}",
+                "items": [
+                    {
+                        "recipient_email": "bob@companyb.com",
+                        "recipient_name": "Bob",
+                        "subject": "Custom Bob Subject",
+                        "body_text": "Totally custom body without company var",
+                    }
+                ],
+            },
+        )
+    assert resp.status_code == 200
+    preview = resp.json()[0]
+    assert preview["resolved_subject"] == "Custom Bob Subject"
+    assert preview["resolved_body_html"] == ""
+    assert preview["resolved_body_text"] == "Totally custom body without company var"
+    assert preview["missing_variables"] == []
