@@ -31,18 +31,21 @@ describe('Phase 3 Auth Gate & AppShell', () => {
   })
 
   it('renders AppShell with Gmail status, daily quota, theme toggle, and view switch when authenticated', async () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      jsonResponse({
-        id: 'user-1',
-        email: 'owner@company.com',
-        name: 'Owner',
-        avatar_url: null,
-        gmail_connected: true,
-        gmail_status: 'active',
-        daily_sent: 12,
-        daily_limit: 50,
-      }),
-    )
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        jsonResponse({
+          id: 'user-1',
+          email: 'owner@company.com',
+          name: 'Owner',
+          avatar_url: null,
+          gmail_connected: true,
+          gmail_status: 'active',
+          daily_sent: 12,
+          daily_limit: 50,
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse([]))
 
     render(<App />)
 

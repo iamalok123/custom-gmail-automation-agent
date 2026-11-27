@@ -1,22 +1,77 @@
-import { AlertCircle, Eye, Send } from 'lucide-react'
+import * as React from 'react'
+import { AlertCircle, Eye, Loader2, Send } from 'lucide-react'
 import { toast } from 'sonner'
 
+import { useAuth } from '@/app/AuthContext'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { AttachmentDropzone } from '@/features/attachments/AttachmentDropzone'
 import { ComposerPanel } from '@/features/composer/ComposerPanel'
 import { PacingSettingsCard } from '@/features/composer/PacingSettingsCard'
+import { DispatchMonitorDialog } from '@/features/dispatch/DispatchMonitorDialog'
+import { PreviewDrawer } from '@/features/preview/PreviewDrawer'
 import { RecipientsPanel } from '@/features/recipients/RecipientsPanel'
 import { useStudioState } from '@/features/studio/useStudioState'
+import { ApiError, campaignsApi } from '@/lib/api'
+import type { Campaign } from '@/types/api'
 
 export function StudioWorkspace() {
   const studio = useStudioState()
+  const { refreshUser } = useAuth()
+  const [previewOpen, setPreviewOpen] = React.useState(false)
+  const [dispatching, setDispatching] = React.useState(false)
+  const [activeCampaign, setActiveCampaign] = React.useState<Campaign | null>(null)
+  const [monitorOpen, setMonitorOpen] = React.useState(false)
+  const [dispatchedEmails, setDispatchedEmails] = React.useState<string[]>([])
 
   const extraVariables = Array.from(
     new Set(studio.recipients.flatMap((r) => Object.keys(r.variables))),
   )
 
-  const canProceed = studio.recipients.length > 0 && studio.issueCount === 0
+  const canProceed = studio.recipients.length > 0 && studio.issueCount === 0 && !dispatching
+
+  const handleDispatch = async () => {
+    if (!canProceed) return
+    setDispatching(true)
+    try {
+      const targetEmails = studio.recipients.map((r) => r.recipient_email)
+      const campaign = await campaignsApi.dispatch({
+        title: studio.campaignTitle,
+        items: studio.recipients.map(({ id: _id, ...rest }) => rest),
+        template_subject: studio.templateSubject,
+        template_body_html: studio.templateBodyHtml,
+        template_body_text: studio.templateBodyText,
+        pacing: studio.pacing,
+        attachment_manifest: studio.attachments.map((a) => ({
+          filename: a.file.name,
+          scope: a.scope,
+          target_key: a.target_key,
+        })),
+        files: studio.attachments.map((a) => a.file),
+      })
+      setDispatchedEmails(targetEmails)
+      setActiveCampaign(campaign)
+      setMonitorOpen(true)
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : 'Failed to start email dispatch.'
+      toast.error(msg)
+    } finally {
+      setDispatching(false)
+    }
+  }
+
+  const handleRetryFailed = (failedEmails: string[]) => {
+    const failedSet = new Set(failedEmails.map((e) => e.toLowerCase()))
+    const failedRows = studio.recipients.filter((r) =>
+      failedSet.has(r.recipient_email.toLowerCase()),
+    )
+    if (failedRows.length > 0) {
+      studio.setRecipients(failedRows)
+      toast.info(
+        `Loaded ${failedRows.length} failed recipient(s) back into the Studio for retry.`,
+      )
+    }
+  }
 
   return (
     <div className="space-y-6 pb-16">
@@ -77,7 +132,7 @@ export function StudioWorkspace() {
             type="button"
             variant="outline"
             disabled={!canProceed}
-            onClick={() => toast.info('Live Preview Drawer will be enabled in Phase 5.')}
+            onClick={() => setPreviewOpen(true)}
           >
             <Eye className="h-4 w-4" />
             Preview Emails
@@ -85,13 +140,38 @@ export function StudioWorkspace() {
           <Button
             type="button"
             disabled={!canProceed}
-            onClick={() => toast.info('Live SSE Dispatch will be enabled in Phase 5.')}
+            onClick={() => void handleDispatch()}
           >
-            <Send className="h-4 w-4" />
-            Send Batch ({studio.recipients.length})
+            {dispatching ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Send className="h-4 w-4" />
+            )}
+            {dispatching ? 'Starting...' : `Send Batch (${studio.recipients.length})`}
           </Button>
         </div>
       </div>
+
+      <PreviewDrawer
+        open={previewOpen}
+        onOpenChange={setPreviewOpen}
+        recipients={studio.recipients}
+        templateSubject={studio.templateSubject}
+        templateBodyHtml={studio.templateBodyHtml}
+        templateBodyText={studio.templateBodyText}
+        attachments={studio.attachments}
+        onConfirmSend={() => void handleDispatch()}
+      />
+
+      <DispatchMonitorDialog
+        key={activeCampaign?.id ?? 'none'}
+        campaign={activeCampaign}
+        initialEmails={dispatchedEmails}
+        open={monitorOpen}
+        onOpenChange={setMonitorOpen}
+        onCompleted={() => void refreshUser()}
+        onRetryFailed={handleRetryFailed}
+      />
     </div>
   )
 }

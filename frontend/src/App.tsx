@@ -4,11 +4,12 @@ import { AuthProvider, useAuth } from '@/app/AuthContext'
 import { ThemeProvider } from '@/app/ThemeProvider'
 import { AppShell } from '@/components/layout/AppShell'
 import type { AppView } from '@/components/layout/Header'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ConnectGoogleScreen } from '@/features/auth/ConnectGoogleScreen'
+import { CampaignHistoryView } from '@/features/history/CampaignHistoryView'
 import { StudioWorkspace } from '@/features/studio/StudioWorkspace'
 
 function AuthenticatedWorkspace() {
@@ -38,18 +39,7 @@ function AuthenticatedWorkspace() {
 
   return (
     <AppShell activeView={activeView} onViewChange={setActiveView}>
-      {activeView === 'studio' ? (
-        <StudioWorkspace />
-      ) : (
-        <Card>
-          <CardHeader>
-            <CardTitle>Campaign History</CardTitle>
-            <CardDescription>
-              Past batch delivery logs and Gmail Message IDs will be displayed here in Phase 5.
-            </CardDescription>
-          </CardHeader>
-        </Card>
-      )}
+      {activeView === 'studio' ? <StudioWorkspace /> : <CampaignHistoryView />}
     </AppShell>
   )
 }

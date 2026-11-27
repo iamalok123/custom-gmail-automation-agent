@@ -4,6 +4,25 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { StudioWorkspace } from '@/features/studio/StudioWorkspace'
 
+vi.mock('@/app/AuthContext', () => ({
+  useAuth: () => ({
+    user: {
+      id: 'user-1',
+      email: 'owner@company.com',
+      name: 'Owner',
+      avatar_url: null,
+      gmail_connected: true,
+      gmail_status: 'active',
+      daily_sent: 0,
+      daily_limit: 50,
+    },
+    loading: false,
+    error: null,
+    refreshUser: vi.fn(async () => undefined),
+    logout: vi.fn(async () => undefined),
+  }),
+}))
+
 function renderStudio() {
   return render(
     <TooltipProvider>
