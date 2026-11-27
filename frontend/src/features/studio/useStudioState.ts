@@ -21,18 +21,7 @@ export function useStudioState() {
   const [templateBodyHtml, setTemplateBodyHtml] = React.useState(
     '<p>Hi {{name}},</p><p>I hope your week is going well. Please find the attached details.</p><p>Best regards,</p>',
   )
-  const [recipients, setRecipients] = React.useState<StudioRecipientRow[]>([
-    {
-      id: createRowId(),
-      recipient_email: '',
-      recipient_name: '',
-      group_tag: 'default',
-      subject: '',
-      body_html: '',
-      body_text: '',
-      variables: {},
-    },
-  ])
+  const [recipients, setRecipients] = React.useState<StudioRecipientRow[]>([])
   const [attachments, setAttachments] = React.useState<StudioAttachmentItem[]>([])
 
   const templateBodyText = React.useMemo(
@@ -68,21 +57,27 @@ export function useStudioState() {
     [attachments],
   )
 
-  const addEmptyRow = React.useCallback(() => {
-    setRecipients((prev) => [
-      ...prev,
-      {
-        id: createRowId(),
-        recipient_email: '',
-        recipient_name: '',
-        group_tag: 'default',
-        subject: '',
-        body_html: '',
-        body_text: '',
-        variables: {},
-      },
-    ])
-  }, [])
+  const addRecipient = React.useCallback(
+    (input: { name: string; email: string; group?: string }) => {
+      const trimmedName = input.name.trim()
+      const trimmedEmail = input.email.trim()
+      const trimmedGroup = input.group?.trim() || 'default'
+      setRecipients((prev) => [
+        ...prev,
+        {
+          id: createRowId(),
+          recipient_email: trimmedEmail,
+          recipient_name: trimmedName,
+          group_tag: trimmedGroup,
+          subject: '',
+          body_html: '',
+          body_text: '',
+          variables: trimmedName ? { name: trimmedName } : {},
+        },
+      ])
+    },
+    [],
+  )
 
   const updateRow = React.useCallback((id: string, patch: Partial<StudioRecipientRow>) => {
     setRecipients((prev) => prev.map((row) => (row.id === id ? { ...row, ...patch } : row)))
@@ -90,6 +85,10 @@ export function useStudioState() {
 
   const removeRow = React.useCallback((id: string) => {
     setRecipients((prev) => prev.filter((row) => row.id !== id))
+  }, [])
+
+  const clearRows = React.useCallback(() => {
+    setRecipients([])
   }, [])
 
   const importRows = React.useCallback(
@@ -166,9 +165,10 @@ export function useStudioState() {
     uniqueGroups,
     attachments,
     totalAttachmentBytes,
-    addEmptyRow,
+    addRecipient,
     updateRow,
     removeRow,
+    clearRows,
     importRows,
     addAttachments,
     updateAttachmentScope,

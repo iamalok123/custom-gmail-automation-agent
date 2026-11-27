@@ -100,10 +100,11 @@ describe('Phase 5 Preview, SSE Dispatch, and History', () => {
       </TooltipProvider>,
     )
 
-    fireEvent.change(screen.getByLabelText('Name for row 1'), { target: { value: 'Alice' } })
-    fireEvent.change(screen.getByLabelText('Email for row 1'), {
+    fireEvent.change(screen.getByLabelText('New recipient name'), { target: { value: 'Alice' } })
+    fireEvent.change(screen.getByLabelText('New recipient email'), {
       target: { value: 'alice@companya.com' },
     })
+    fireEvent.click(screen.getByRole('button', { name: /^add$/i }))
 
     const fileInput = screen.getByLabelText(/attach pdf or document files/i)
     fireEvent.change(fileInput, {
@@ -150,15 +151,17 @@ describe('Phase 5 Preview, SSE Dispatch, and History', () => {
       </TooltipProvider>,
     )
 
-    fireEvent.change(screen.getByLabelText('Name for row 1'), { target: { value: 'Alice' } })
-    fireEvent.change(screen.getByLabelText('Email for row 1'), {
+    fireEvent.change(screen.getByLabelText('New recipient name'), { target: { value: 'Alice' } })
+    fireEvent.change(screen.getByLabelText('New recipient email'), {
       target: { value: 'alice@a.com' },
     })
-    fireEvent.click(screen.getByRole('button', { name: /add row/i }))
-    fireEvent.change(screen.getByLabelText('Name for row 2'), { target: { value: 'Bob' } })
-    fireEvent.change(screen.getByLabelText('Email for row 2'), {
+    fireEvent.click(screen.getByRole('button', { name: /^add$/i }))
+
+    fireEvent.change(screen.getByLabelText('New recipient name'), { target: { value: 'Bob' } })
+    fireEvent.change(screen.getByLabelText('New recipient email'), {
       target: { value: 'bob@b.com' },
     })
+    fireEvent.click(screen.getByRole('button', { name: /^add$/i }))
 
     fireEvent.click(screen.getByRole('button', { name: /send batch \(2\)/i }))
 

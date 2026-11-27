@@ -64,46 +64,45 @@ export function AttachmentDropzone({
     <Card>
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between gap-2">
-          <CardTitle className="flex items-center gap-2 text-base">
+          <CardTitle className="flex items-center gap-2 text-base font-semibold">
             <Paperclip className="h-4 w-4 text-primary" />
-            Attachments (PDF &amp; Docs)
+            2. Attach Files (Optional)
           </CardTitle>
           <Badge variant="success" className="text-[11px]">
             <ShieldCheck className="h-3 w-3" />
             RAM Only · Never Saved
           </Badge>
         </div>
-        <CardDescription>
-          Attach PDFs globally, per company/group, or to a specific recipient. Sent directly in
-          memory without disk or DB storage.
+        <CardDescription className="text-xs">
+          Attach PDFs globally, by group, or per email. Max 15 MB/file (18 MB total).
         </CardDescription>
       </CardHeader>
 
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-3">
         <div
           {...getRootProps()}
           className={cn(
-            'flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed p-5 text-center transition-colors',
+            'flex cursor-pointer items-center justify-center gap-3 rounded-lg border-2 border-dashed px-4 py-3.5 text-left transition-colors',
             isDragActive
               ? 'border-primary bg-primary/5'
               : 'border-muted-foreground/25 hover:border-primary/50 hover:bg-muted/40',
           )}
         >
           <input {...getInputProps()} aria-label="Attach PDF or document files" />
-          <UploadCloud className="h-7 w-7 text-muted-foreground" />
-          <div className="space-y-0.5">
-            <p className="text-sm font-medium">
+          <UploadCloud className="h-5 w-5 shrink-0 text-muted-foreground" />
+          <div className="min-w-0">
+            <p className="text-xs font-medium">
               {isDragActive ? 'Drop files here...' : 'Drag & drop PDFs here, or click to browse'}
             </p>
-            <p className="text-xs text-muted-foreground">
-              Max 15 MB per file · 18 MB total per email (PDF, DOCX, CSV, TXT, PNG, JPG)
+            <p className="text-[11px] text-muted-foreground">
+              Supports PDF, DOCX, CSV, TXT, PNG, JPG
             </p>
           </div>
         </div>
 
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Attachment Memory Budget</span>
+        <div className="space-y-1">
+          <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+            <span>Attachment Budget</span>
             <span>{formatBytes(totalBytes)} / 18 MB</span>
           </div>
           <Progress value={percent} className="h-1.5" />
@@ -114,9 +113,9 @@ export function AttachmentDropzone({
             {attachments.map((item) => (
               <div
                 key={item.id}
-                className="flex flex-col gap-2 rounded-lg border bg-muted/30 p-2.5 sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-2"
               >
-                <div className="flex min-w-0 items-center gap-2.5">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
                   <FileText className="h-4 w-4 shrink-0 text-primary" />
                   <div className="min-w-0">
                     <p className="truncate text-xs font-medium">{item.file.name}</p>
@@ -126,7 +125,7 @@ export function AttachmentDropzone({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
                   <Select
                     value={item.scope}
                     onValueChange={(nextScope) => {
@@ -140,12 +139,12 @@ export function AttachmentDropzone({
                       onUpdateScope(item.id, scope, defaultTarget)
                     }}
                   >
-                    <SelectTrigger className="h-8 w-28 text-xs">
+                    <SelectTrigger className="h-7 w-24 text-xs">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="global">All (Global)</SelectItem>
-                      <SelectItem value="group">Group Tag</SelectItem>
+                      <SelectItem value="global">All</SelectItem>
+                      <SelectItem value="group">Group</SelectItem>
                       <SelectItem value="recipient">One Email</SelectItem>
                     </SelectContent>
                   </Select>
@@ -155,8 +154,8 @@ export function AttachmentDropzone({
                       value={item.target_key ?? ''}
                       onValueChange={(val) => onUpdateScope(item.id, 'group', val)}
                     >
-                      <SelectTrigger className="h-8 w-32 text-xs">
-                        <SelectValue placeholder="Pick group" />
+                      <SelectTrigger className="h-7 w-28 text-xs">
+                        <SelectValue placeholder="Group" />
                       </SelectTrigger>
                       <SelectContent>
                         {uniqueGroups.map((g) => (
@@ -173,8 +172,8 @@ export function AttachmentDropzone({
                       value={item.target_key ?? ''}
                       onValueChange={(val) => onUpdateScope(item.id, 'recipient', val)}
                     >
-                      <SelectTrigger className="h-8 w-40 text-xs">
-                        <SelectValue placeholder="Pick email" />
+                      <SelectTrigger className="h-7 w-36 text-xs">
+                        <SelectValue placeholder="Email" />
                       </SelectTrigger>
                       <SelectContent>
                         {recipients
@@ -192,7 +191,7 @@ export function AttachmentDropzone({
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8 text-destructive"
+                    className="h-7 w-7 text-destructive"
                     onClick={() => onRemove(item.id)}
                     aria-label={`Remove ${item.file.name}`}
                   >

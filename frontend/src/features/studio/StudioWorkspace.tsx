@@ -1,16 +1,18 @@
 import * as React from 'react'
-import { AlertCircle, Eye, Loader2, Send } from 'lucide-react'
+import { AlertCircle, Clock, Eye, Loader2, Send } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { useAuth } from '@/app/AuthContext'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { AttachmentDropzone } from '@/features/attachments/AttachmentDropzone'
 import { ComposerPanel } from '@/features/composer/ComposerPanel'
 import { DispatchMonitorDialog } from '@/features/dispatch/DispatchMonitorDialog'
 import { PreviewDrawer } from '@/features/preview/PreviewDrawer'
 import { RecipientsPanel } from '@/features/recipients/RecipientsPanel'
-import { useStudioState } from '@/features/studio/useStudioState'
+import { type AuthoringMode, useStudioState } from '@/features/studio/useStudioState'
 import { ApiError, campaignsApi } from '@/lib/api'
 import type { Campaign } from '@/types/api'
 
@@ -72,31 +74,86 @@ export function StudioWorkspace() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="grid items-start gap-6 lg:grid-cols-12">
-        <div className="space-y-6 lg:col-span-5">
+    <div className="space-y-4">
+      {/* Unified Studio Control Header */}
+      <div className="flex flex-col gap-3 rounded-xl border bg-card p-3.5 shadow-xs lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-1 flex-wrap items-center gap-3">
+          <Input
+            id="campaign-title"
+            aria-label="Batch Title"
+            placeholder="Batch Title (e.g. Q4 Company Outreach)"
+            value={studio.campaignTitle}
+            onChange={(e) => studio.setCampaignTitle(e.target.value)}
+            className="h-9 w-full font-medium sm:w-64"
+          />
+
+          <Tabs
+            value={studio.mode}
+            onValueChange={(v) => studio.setMode(v as AuthoringMode)}
+          >
+            <TabsList className="h-9">
+              <TabsTrigger value="template" className="text-xs">
+                Shared Template + {'{{name}}'}
+              </TabsTrigger>
+              <TabsTrigger value="custom_bulk" className="text-xs">
+                Custom Per-Recipient
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+
+          <div className="hidden items-center gap-1.5 xl:flex">
+            <Badge variant="secondary">{studio.recipients.length} recipient(s)</Badge>
+            <Badge variant="outline">{studio.attachments.length} file(s) in RAM</Badge>
+            <Badge variant="outline" className="gap-1 text-muted-foreground">
+              <Clock className="h-3 w-3" />
+              6s interval
+            </Badge>
+            {studio.issueCount > 0 && (
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-destructive">
+                <AlertCircle className="h-3.5 w-3.5" />
+                {studio.issueCount} need attention
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center justify-end gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={!canProceed}
+            onClick={() => setPreviewOpen(true)}
+          >
+            <Eye className="h-4 w-4" />
+            Preview Emails
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            disabled={!canProceed}
+            onClick={() => void handleDispatch()}
+          >
+            {dispatching ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Send className="h-4 w-4" />
+            )}
+            {dispatching ? 'Starting...' : `Send Batch (${studio.recipients.length})`}
+          </Button>
+        </div>
+      </div>
+
+      {/* Balanced 50/50 Symmetrical Two-Column Workspace */}
+      <div className="grid items-stretch gap-4 lg:grid-cols-12">
+        <div className="flex flex-col gap-4 lg:col-span-6">
           <ComposerPanel
-            campaignTitle={studio.campaignTitle}
-            onCampaignTitleChange={studio.setCampaignTitle}
             mode={studio.mode}
-            onModeChange={studio.setMode}
             templateSubject={studio.templateSubject}
             onTemplateSubjectChange={studio.setTemplateSubject}
             templateBodyHtml={studio.templateBodyHtml}
             onTemplateBodyHtmlChange={studio.setTemplateBodyHtml}
             extraVariables={extraVariables}
-          />
-        </div>
-
-        <div className="space-y-6 lg:col-span-7">
-          <RecipientsPanel
-            rows={studio.recipients}
-            rowIssues={studio.rowIssues}
-            uniqueGroups={studio.uniqueGroups}
-            onAddRow={studio.addEmptyRow}
-            onUpdateRow={studio.updateRow}
-            onRemoveRow={studio.removeRow}
-            onImportRows={studio.importRows}
           />
           <AttachmentDropzone
             attachments={studio.attachments}
@@ -108,44 +165,18 @@ export function StudioWorkspace() {
             onRemove={studio.removeAttachment}
           />
         </div>
-      </div>
 
-      {/* Pre-Flight Summary Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-4 shadow-xs">
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <Badge variant="secondary">{studio.recipients.length} recipient(s)</Badge>
-          <Badge variant="outline">{studio.uniqueGroups.length} group(s)</Badge>
-          <Badge variant="outline">{studio.attachments.length} file(s) in RAM</Badge>
-          {studio.issueCount > 0 && (
-            <span className="inline-flex items-center gap-1 text-xs font-medium text-destructive">
-              <AlertCircle className="h-3.5 w-3.5" />
-              {studio.issueCount} row(s) need attention
-            </span>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!canProceed}
-            onClick={() => setPreviewOpen(true)}
-          >
-            <Eye className="h-4 w-4" />
-            Preview Emails
-          </Button>
-          <Button
-            type="button"
-            disabled={!canProceed}
-            onClick={() => void handleDispatch()}
-          >
-            {dispatching ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Send className="h-4 w-4" />
-            )}
-            {dispatching ? 'Starting...' : `Send Batch (${studio.recipients.length})`}
-          </Button>
+        <div className="lg:col-span-6">
+          <RecipientsPanel
+            rows={studio.recipients}
+            rowIssues={studio.rowIssues}
+            uniqueGroups={studio.uniqueGroups}
+            onAddRecipient={studio.addRecipient}
+            onUpdateRow={studio.updateRow}
+            onRemoveRow={studio.removeRow}
+            onClearRows={studio.clearRows}
+            onImportRows={studio.importRows}
+          />
         </div>
       </div>
 

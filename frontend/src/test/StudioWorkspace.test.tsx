@@ -36,18 +36,31 @@ describe('StudioWorkspace', () => {
     vi.restoreAllMocks()
   })
 
-  it('supports inline template personalization and enables Preview/Send when row is valid', async () => {
+  it('supports typing via Quick Add and character-by-character inline table editing without losing focus', async () => {
     renderStudio()
 
-    expect(screen.getByRole('button', { name: /send batch \(1\)/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /send batch \(0\)/i })).toBeDisabled()
 
-    fireEvent.change(screen.getByLabelText('Name for row 1'), { target: { value: 'Alice' } })
-    fireEvent.change(screen.getByLabelText('Email for row 1'), {
+    fireEvent.change(screen.getByLabelText('New recipient name'), { target: { value: 'A' } })
+    fireEvent.change(screen.getByLabelText('New recipient email'), {
       target: { value: 'alice@companya.com' },
     })
+    fireEvent.click(screen.getByRole('button', { name: /^add$/i }))
 
     expect(await screen.findByText('Ready')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /send batch \(1\)/i })).toBeEnabled()
+
+    // Focus the inline table Name input and simulate consecutive keystrokes;
+    // the exact same DOM node must remain focused across every state update.
+    const inlineNameInput = screen.getByLabelText('Name for row 1') as HTMLInputElement
+    inlineNameInput.focus()
+    expect(document.activeElement).toBe(inlineNameInput)
+
+    for (const partial of ['Al', 'Ali', 'Alic', 'Alice']) {
+      fireEvent.change(inlineNameInput, { target: { value: partial } })
+      expect(document.activeElement).toBe(inlineNameInput)
+    }
+    expect(inlineNameInput.value).toBe('Alice')
   })
 
   it('imports mixed custom and templated rows via Bulk Paste dialog', async () => {
@@ -83,17 +96,19 @@ describe('StudioWorkspace', () => {
     fireEvent.click(screen.getByRole('button', { name: /bulk paste \/ csv/i }))
     const textarea = await screen.findByLabelText(/paste rows/i)
     fireEvent.change(textarea, {
-      target: { value: 'emp1@companya.com | Emp One\nvip@companyb.com | VIP Bob | Custom VIP Subject | Custom VIP Body | Company B' },
+      target: {
+        value:
+          'emp1@companya.com | Emp One\nvip@companyb.com | VIP Bob | Custom VIP Subject | Custom VIP Body | Company B',
+      },
     })
     fireEvent.click(screen.getByRole('button', { name: /import rows/i }))
 
     await waitFor(() => {
-      expect(screen.getByText('Recipients (2)')).toBeInTheDocument()
+      expect(screen.getByText(/3\. Recipients \(2\)/i)).toBeInTheDocument()
     })
     expect(screen.getByDisplayValue('emp1@companya.com')).toBeInTheDocument()
     expect(screen.getByDisplayValue('vip@companyb.com')).toBeInTheDocument()
     expect(screen.getByText('Custom')).toBeInTheDocument()
-    expect(screen.getByText('2 group(s)')).toBeInTheDocument()
   })
 
   it('attaches an in-memory PDF via the dropzone file input and allows removing it', async () => {
