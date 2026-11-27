@@ -6,7 +6,9 @@
 !.env.example
 !**/.env.example
 backend/.env
+backend/.env.production
 frontend/.env
+frontend/.env.production
 *.env.local
 client_secret*.json
 credentials*.json
