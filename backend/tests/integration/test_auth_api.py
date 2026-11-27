@@ -1,3 +1,5 @@
+from urllib.parse import parse_qs, urlparse
+
 import httpx
 from fastapi.testclient import TestClient
 
@@ -47,7 +49,7 @@ def test_google_callback_rejects_mismatched_state(
     assert resp.status_code == 400
 
 
-def test_google_callback_success_issues_httponly_session_and_allows_me_and_logout(
+def test_google_callback_success_issues_httponly_session_and_bearer_exchange(
     test_settings: Settings, test_container: AppContainer
 ) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
@@ -87,7 +89,9 @@ def test_google_callback_success_issues_httponly_session_and_allows_me_and_logou
             follow_redirects=False,
         )
         assert cb_resp.status_code == 302
-        assert cb_resp.headers["location"] == test_settings.frontend_url
+        location = cb_resp.headers["location"]
+        assert location.startswith(test_settings.frontend_url)
+        auth_code = parse_qs(urlparse(location).query)["auth_code"][0]
         assert test_settings.session_cookie_name in cb_resp.cookies
 
         me_resp = client.get("/api/v1/auth/me")
@@ -101,3 +105,19 @@ def test_google_callback_success_issues_httponly_session_and_allows_me_and_logou
         logout_resp = client.post("/api/v1/auth/logout")
         assert logout_resp.status_code == 204
         assert client.get("/api/v1/auth/me").status_code == 401
+
+        # Verify cross-origin Bearer fallback using one-time auth_code without cookies.
+        ex_resp = client.post("/api/v1/auth/exchange", json={"code": auth_code})
+        assert ex_resp.status_code == 200
+        bearer_token = ex_resp.json()["session_token"]
+
+        # Replaying the same auth_code must fail.
+        assert client.post("/api/v1/auth/exchange", json={"code": auth_code}).status_code == 401
+
+        client.cookies.clear()
+        bearer_me = client.get(
+            "/api/v1/auth/me",
+            headers={"Authorization": f"Bearer {bearer_token}"},
+        )
+        assert bearer_me.status_code == 200
+        assert bearer_me.json()["email"] == "owner@company.com"

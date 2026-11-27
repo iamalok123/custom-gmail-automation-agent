@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/dialog'
 import { Progress } from '@/components/ui/progress'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { campaignsApi } from '@/lib/api'
+import { campaignsApi, subscribeCampaignEvents } from '@/lib/api'
 import type { Campaign, CampaignStats, EmailJobStatus } from '@/types/api'
 
 export interface LiveJobRow {
@@ -61,87 +61,58 @@ export function DispatchMonitorDialog({
   React.useEffect(() => {
     if (!open || !campaign) return
 
-    const source = new EventSource(campaignsApi.eventsUrl(campaign.id), {
-      withCredentials: true,
-    })
-
-    const handleStarted = (ev: MessageEvent<string>) => {
-      const data = JSON.parse(ev.data) as { email: string }
-      const key = data.email.toLowerCase()
-      setRows((prev) => ({
-        ...prev,
-        [key]: { email: data.email, status: 'sending' },
-      }))
-    }
-
-    const handleSent = (ev: MessageEvent<string>) => {
-      const data = JSON.parse(ev.data) as {
-        email: string
-        message_id?: string
-        stats?: CampaignStats
-      }
-      const key = data.email.toLowerCase()
-      setRows((prev) => ({
-        ...prev,
-        [key]: { email: data.email, status: 'sent', messageId: data.message_id },
-      }))
-      if (data.stats) setStats(data.stats)
-    }
-
-    const handleFailed = (ev: MessageEvent<string>) => {
-      const data = JSON.parse(ev.data) as {
-        email: string
-        error?: string
-        stats?: CampaignStats
-      }
-      const key = data.email.toLowerCase()
-      setRows((prev) => ({
-        ...prev,
-        [key]: { email: data.email, status: 'failed', error: data.error },
-      }))
-      if (data.stats) setStats(data.stats)
-    }
-
-    const handleCompleted = (ev: MessageEvent<string>) => {
-      const data = JSON.parse(ev.data) as { status: Campaign['status']; stats?: CampaignStats }
-      setStatus(data.status)
-      if (data.stats) setStats(data.stats)
-      source.close()
-      onCompleted()
-    }
-
-    source.addEventListener('job_started', handleStarted as EventListener)
-    source.addEventListener('job_sent', handleSent as EventListener)
-    source.addEventListener('job_failed', handleFailed as EventListener)
-    source.addEventListener('campaign_completed', handleCompleted as EventListener)
-
-    source.onerror = () => {
-      source.close()
-      void campaignsApi
-        .detail(campaign.id)
-        .then((detail) => {
-          setStatus(detail.campaign.status)
-          setStats(detail.campaign.stats)
-          const mapped: Record<string, LiveJobRow> = {}
-          for (const job of detail.jobs) {
-            mapped[job.recipient_email.toLowerCase()] = {
-              email: job.recipient_email,
-              status: job.status,
-              messageId: job.gmail_message_id ?? undefined,
-              error: job.error_message ?? undefined,
+    return subscribeCampaignEvents(campaign.id, {
+      onJobStarted: (data) => {
+        const key = data.email.toLowerCase()
+        setRows((prev) => ({
+          ...prev,
+          [key]: { email: data.email, status: 'sending' },
+        }))
+      },
+      onJobSent: (data) => {
+        const key = data.email.toLowerCase()
+        setRows((prev) => ({
+          ...prev,
+          [key]: { email: data.email, status: 'sent', messageId: data.message_id },
+        }))
+        if (data.stats) setStats(data.stats)
+      },
+      onJobFailed: (data) => {
+        const key = data.email.toLowerCase()
+        setRows((prev) => ({
+          ...prev,
+          [key]: { email: data.email, status: 'failed', error: data.error },
+        }))
+        if (data.stats) setStats(data.stats)
+      },
+      onCompleted: (data) => {
+        setStatus(data.status)
+        if (data.stats) setStats(data.stats)
+        onCompleted()
+      },
+      onError: () => {
+        void campaignsApi
+          .detail(campaign.id)
+          .then((detail) => {
+            setStatus(detail.campaign.status)
+            setStats(detail.campaign.stats)
+            const mapped: Record<string, LiveJobRow> = {}
+            for (const job of detail.jobs) {
+              mapped[job.recipient_email.toLowerCase()] = {
+                email: job.recipient_email,
+                status: job.status,
+                messageId: job.gmail_message_id ?? undefined,
+                error: job.error_message ?? undefined,
+              }
             }
-          }
-          setRows(mapped)
-          if (detail.campaign.status !== 'dispatching') {
-            onCompleted()
-          }
-        })
-        .catch(() => undefined)
-    }
-
-    return () => {
-      source.close()
-    }
+            setRows(mapped)
+            if (detail.campaign.status !== 'dispatching') {
+              onCompleted()
+            }
+          })
+          .catch(() => undefined)
+      },
+    })
   }, [open, campaign, onCompleted])
 
   if (!campaign) return null

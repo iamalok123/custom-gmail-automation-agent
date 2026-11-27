@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
@@ -7,6 +8,7 @@ from pydantic import BaseModel
 from app.api.deps import get_container, get_current_user
 from app.api.middleware import limiter
 from app.container import AppContainer
+from app.domain.exceptions import UnauthorizedError
 from app.domain.models import User
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
@@ -23,6 +25,29 @@ class AuthMeResponse(BaseModel):
     gmail_status: str
     daily_sent: int
     daily_limit: int
+
+
+class ExchangeCodeRequest(BaseModel):
+    code: str
+
+
+class ExchangeCodeResponse(BaseModel):
+    session_token: str
+
+
+def _set_session_cookie(response: Response, container: AppContainer, session_token: str) -> None:
+    cookie_secure = container.settings.is_production or (
+        container.settings.session_cookie_samesite == "none"
+    )
+    response.set_cookie(
+        key=container.settings.session_cookie_name,
+        value=session_token,
+        httponly=True,
+        secure=cookie_secure,
+        samesite=container.settings.session_cookie_samesite,
+        max_age=container.settings.session_max_age_seconds,
+        path="/",
+    )
 
 
 @router.get("/google/login")
@@ -57,7 +82,7 @@ async def google_callback(
     error: str | None = None,
     container: AppContainer = Depends(get_container),
 ) -> RedirectResponse:
-    """Handle Google OAuth 2.0 callback, verify PKCE + state, and issue HttpOnly session."""
+    """Handle Google OAuth 2.0 callback, verify PKCE + state, and issue session."""
     if error:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -89,24 +114,38 @@ async def google_callback(
     )
 
     session_token = container.session_manager.create_session_token(user.id, str(user.email))
-    response = RedirectResponse(
-        url=container.settings.frontend_url,
-        status_code=status.HTTP_302_FOUND,
-    )
-    cookie_secure = container.settings.is_production or (
-        container.settings.session_cookie_samesite == "none"
-    )
+    exchange_code = container.session_manager.create_exchange_code(user.id, str(user.email))
+
+    base_frontend = container.settings.frontend_url.rstrip("/")
+    sep = "&" if "?" in base_frontend else "?"
+    redirect_url = f"{base_frontend}{sep}{urlencode({'auth_code': exchange_code})}"
+
+    response = RedirectResponse(url=redirect_url, status_code=status.HTTP_302_FOUND)
     response.delete_cookie(key=container.settings.oauth_state_cookie_name, path="/")
-    response.set_cookie(
-        key=container.settings.session_cookie_name,
-        value=session_token,
-        httponly=True,
-        secure=cookie_secure,
-        samesite=container.settings.session_cookie_samesite,
-        max_age=container.settings.session_max_age_seconds,
-        path="/",
-    )
+    _set_session_cookie(response, container, session_token)
     return response
+
+
+@router.post("/exchange", response_model=ExchangeCodeResponse)
+@limiter.limit("30/minute")
+async def exchange_session_code(
+    request: Request,
+    body: ExchangeCodeRequest,
+    response: Response,
+    container: AppContainer = Depends(get_container),
+) -> ExchangeCodeResponse:
+    """Exchange a short-lived single-use auth_code for a signed session token."""
+    payload = container.session_manager.consume_exchange_code(body.code)
+    if payload is None:
+        raise UnauthorizedError("Invalid or expired authentication exchange code.")
+
+    user = await container.user_repo.get_by_id(payload["user_id"])
+    if user is None or user.email.lower() not in container.settings.allowed_emails_set:
+        raise UnauthorizedError("Authorized user not found.")
+
+    session_token = container.session_manager.create_session_token(user.id, str(user.email))
+    _set_session_cookie(response, container, session_token)
+    return ExchangeCodeResponse(session_token=session_token)
 
 
 @router.get("/me", response_model=AuthMeResponse)

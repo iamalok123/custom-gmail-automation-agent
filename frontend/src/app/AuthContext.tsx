@@ -40,15 +40,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   React.useEffect(() => {
     let cancelled = false
-    void authApi
-      .me()
-      .then((me) => {
+
+    const bootstrapAuth = async () => {
+      try {
+        const params = new URLSearchParams(window.location.search)
+        const authCode = params.get('auth_code')
+        if (authCode) {
+          window.history.replaceState({}, '', window.location.pathname)
+          await authApi.exchange(authCode)
+        }
+        const me = await authApi.me()
         if (!cancelled) {
           setError(null)
           setUser(me)
         }
-      })
-      .catch((err: unknown) => {
+      } catch (err: unknown) {
         if (cancelled) return
         if (err instanceof ApiError && err.status === 401) {
           setError(null)
@@ -58,10 +64,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setError(message)
           setUser(null)
         }
-      })
-      .finally(() => {
+      } finally {
         if (!cancelled) setLoading(false)
-      })
+      }
+    }
+
+    void bootstrapAuth()
     return () => {
       cancelled = true
     }

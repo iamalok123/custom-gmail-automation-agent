@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -24,36 +24,6 @@ vi.mock('@/app/AuthContext', () => ({
   }),
 }))
 
-class MockEventSource {
-  static latest: MockEventSource | null = null
-  private listeners = new Map<string, Array<(ev: MessageEvent<string>) => void>>()
-  url: string
-  onerror: (() => void) | null = null
-  closed = false
-
-  constructor(url: string) {
-    this.url = url
-    MockEventSource.latest = this
-  }
-
-  addEventListener(type: string, cb: (ev: MessageEvent<string>) => void) {
-    const existing = this.listeners.get(type) ?? []
-    existing.push(cb)
-    this.listeners.set(type, existing)
-  }
-
-  emit(type: string, data: unknown) {
-    const ev = new MessageEvent(type, { data: JSON.stringify(data) })
-    for (const cb of this.listeners.get(type) ?? []) {
-      cb(ev)
-    }
-  }
-
-  close() {
-    this.closed = true
-  }
-}
-
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -61,11 +31,26 @@ function jsonResponse(body: unknown, status = 200): Response {
   })
 }
 
+function sseResponse(events: Array<{ event: string; data: unknown }>): Response {
+  const encoder = new TextEncoder()
+  const payload = events
+    .map((e) => `event: ${e.event}\ndata: ${JSON.stringify(e.data)}\n\n`)
+    .join('')
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encoder.encode(payload))
+      controller.close()
+    },
+  })
+  return new Response(stream, {
+    status: 200,
+    headers: { 'Content-Type': 'text/event-stream' },
+  })
+}
+
 describe('Phase 5 Preview, SSE Dispatch, and History', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
-    MockEventSource.latest = null
-    vi.stubGlobal('EventSource', MockEventSource)
   })
 
   it('opens PreviewDrawer, sanitizes HTML, steps through recipients, and shows PDF badge', async () => {
@@ -109,7 +94,11 @@ describe('Phase 5 Preview, SSE Dispatch, and History', () => {
     const fileInput = screen.getByLabelText(/attach pdf or document files/i)
     fireEvent.change(fileInput, {
       target: {
-        files: [new File([new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d])], 'proposal.pdf', { type: 'application/pdf' })],
+        files: [
+          new File([new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d])], 'proposal.pdf', {
+            type: 'application/pdf',
+          }),
+        ],
       },
     })
     expect(await screen.findByText('proposal.pdf')).toBeInTheDocument()
@@ -126,24 +115,52 @@ describe('Phase 5 Preview, SSE Dispatch, and History', () => {
     expect(screen.getByText('Recipient 2 of 2')).toBeInTheDocument()
   })
 
-  it('dispatches campaign via FormData, streams SSE updates, and enables Retry Failed', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      jsonResponse(
-        {
-          id: 'camp-99',
-          user_id: 'user-1',
-          sender_account_id: 'acc-1',
-          title: 'Outreach Batch',
-          status: 'dispatching',
-          send_delay_sec: 6,
-          attachment_audit: [],
-          stats: { total: 2, sent: 0, failed: 0, pending: 2 },
-          created_at: new Date().toISOString(),
-          completed_at: null,
-        },
-        202,
-      ),
-    )
+  it('dispatches campaign via FormData, streams SSE updates over fetch, and enables Retry Failed', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            id: 'camp-99',
+            user_id: 'user-1',
+            sender_account_id: 'acc-1',
+            title: 'Outreach Batch',
+            status: 'dispatching',
+            send_delay_sec: 6,
+            attachment_audit: [],
+            stats: { total: 2, sent: 0, failed: 0, pending: 2 },
+            created_at: new Date().toISOString(),
+            completed_at: null,
+          },
+          202,
+        ),
+      )
+      .mockResolvedValueOnce(
+        sseResponse([
+          {
+            event: 'job_sent',
+            data: {
+              email: 'alice@a.com',
+              message_id: 'gmail-1',
+              stats: { total: 2, sent: 1, failed: 0, pending: 1 },
+            },
+          },
+          {
+            event: 'job_failed',
+            data: {
+              email: 'bob@b.com',
+              error: 'Rate limit exceeded',
+              stats: { total: 2, sent: 1, failed: 1, pending: 0 },
+            },
+          },
+          {
+            event: 'campaign_completed',
+            data: {
+              status: 'partial_failure',
+              stats: { total: 2, sent: 1, failed: 1, pending: 0 },
+            },
+          },
+        ]),
+      )
 
     render(
       <TooltipProvider>
@@ -165,31 +182,9 @@ describe('Phase 5 Preview, SSE Dispatch, and History', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /send batch \(2\)/i }))
 
-    await waitFor(() => {
-      expect(MockEventSource.latest).not.toBeNull()
-    })
-
-    act(() => {
-      MockEventSource.latest?.emit('job_sent', {
-        email: 'alice@a.com',
-        message_id: 'gmail-1',
-        stats: { total: 2, sent: 1, failed: 0, pending: 1 },
-      })
-      MockEventSource.latest?.emit('job_failed', {
-        email: 'bob@b.com',
-        error: 'Rate limit exceeded',
-        stats: { total: 2, sent: 1, failed: 1, pending: 0 },
-      })
-      MockEventSource.latest?.emit('campaign_completed', {
-        status: 'partial_failure',
-        stats: { total: 2, sent: 1, failed: 1, pending: 0 },
-      })
-    })
-
     expect(await screen.findByText('Gmail ID: gmail-1')).toBeInTheDocument()
     expect(screen.getByText('Rate limit exceeded')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /retry failed \(1\)/i })).toBeInTheDocument()
-    expect(MockEventSource.latest?.closed).toBe(true)
   })
 
   it('loads CampaignHistoryView and opens per-recipient delivery logs', async () => {

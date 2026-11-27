@@ -4,6 +4,7 @@ import type {
   BulkParseResult,
   Campaign,
   CampaignDetail,
+  CampaignStats,
   DraftItemInput,
   EmailTemplate,
   RenderedPreviewItem,
@@ -11,12 +12,41 @@ import type {
 
 const rawBaseUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? ''
 const API_BASE = rawBaseUrl.replace(/\/+$/, '')
+const SESSION_TOKEN_KEY = 'cea_session_token'
 
 export function buildApiUrl(path: string): string {
   if (import.meta.env.DEV) {
     return path
   }
   return `${API_BASE}${path}`
+}
+
+export function getSessionToken(): string | null {
+  try {
+    return typeof window !== 'undefined' ? window.sessionStorage.getItem(SESSION_TOKEN_KEY) : null
+  } catch {
+    return null
+  }
+}
+
+export function setSessionToken(token: string): void {
+  try {
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.setItem(SESSION_TOKEN_KEY, token)
+    }
+  } catch {
+    // Ignore storage restriction errors
+  }
+}
+
+export function clearSessionToken(): void {
+  try {
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.removeItem(SESSION_TOKEN_KEY)
+    }
+  } catch {
+    // Ignore storage restriction errors
+  }
 }
 
 export class ApiError extends Error {
@@ -37,6 +67,10 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!isFormData && !headers.has('Content-Type') && init.body !== undefined) {
     headers.set('Content-Type', 'application/json')
   }
+  const token = getSessionToken()
+  if (token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`)
+  }
 
   const response = await fetch(buildApiUrl(path), {
     ...init,
@@ -45,6 +79,9 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   })
 
   if (!response.ok) {
+    if (response.status === 401) {
+      clearSessionToken()
+    }
     let message = `Request failed (${response.status})`
     let code = 'api_error'
     try {
@@ -68,8 +105,22 @@ export function getGoogleLoginUrl(): string {
 }
 
 export const authApi = {
+  exchange: async (code: string): Promise<string> => {
+    const res = await apiFetch<{ session_token: string }>('/api/v1/auth/exchange', {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    })
+    setSessionToken(res.session_token)
+    return res.session_token
+  },
   me: (): Promise<AuthMe> => apiFetch<AuthMe>('/api/v1/auth/me'),
-  logout: (): Promise<void> => apiFetch<void>('/api/v1/auth/logout', { method: 'POST' }),
+  logout: async (): Promise<void> => {
+    try {
+      await apiFetch<void>('/api/v1/auth/logout', { method: 'POST' })
+    } finally {
+      clearSessionToken()
+    }
+  },
 }
 
 export const templatesApi = {
@@ -86,6 +137,95 @@ export const templatesApi = {
     }),
   remove: (id: string): Promise<void> =>
     apiFetch<void>(`/api/v1/templates/${id}`, { method: 'DELETE' }),
+}
+
+export interface CampaignStreamHandlers {
+  onJobStarted?: (data: { email: string }) => void
+  onJobSent?: (data: { email: string; message_id?: string; stats?: CampaignStats }) => void
+  onJobFailed?: (data: { email: string; error?: string; stats?: CampaignStats }) => void
+  onCompleted?: (data: { status: Campaign['status']; stats?: CampaignStats }) => void
+  onError?: () => void
+}
+
+export function subscribeCampaignEvents(
+  campaignId: string,
+  handlers: CampaignStreamHandlers,
+): () => void {
+  const controller = new AbortController()
+  const headers = new Headers()
+  const token = getSessionToken()
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`)
+  }
+
+  void (async () => {
+    try {
+      const response = await fetch(buildApiUrl(`/api/v1/campaigns/${campaignId}/events`), {
+        headers,
+        credentials: 'include',
+        signal: controller.signal,
+      })
+      if (!response.ok || !response.body) {
+        handlers.onError?.()
+        return
+      }
+
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      let completedSeen = false
+
+      while (!controller.signal.aborted) {
+        const { value, done } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+
+        const frames = buffer.split('\n\n')
+        buffer = frames.pop() ?? ''
+
+        for (const frame of frames) {
+          let eventName = 'message'
+          const dataLines: string[] = []
+          for (const line of frame.split('\n')) {
+            if (line.startsWith('event:')) {
+              eventName = line.slice(6).trim()
+            } else if (line.startsWith('data:')) {
+              dataLines.push(line.slice(5).trim())
+            }
+          }
+          if (dataLines.length === 0) continue
+          const parsed = JSON.parse(dataLines.join('\n')) as Record<string, unknown>
+
+          if (eventName === 'job_started') {
+            handlers.onJobStarted?.(parsed as { email: string })
+          } else if (eventName === 'job_sent') {
+            handlers.onJobSent?.(
+              parsed as { email: string; message_id?: string; stats?: CampaignStats },
+            )
+          } else if (eventName === 'job_failed') {
+            handlers.onJobFailed?.(
+              parsed as { email: string; error?: string; stats?: CampaignStats },
+            )
+          } else if (eventName === 'campaign_completed') {
+            completedSeen = true
+            handlers.onCompleted?.(
+              parsed as { status: Campaign['status']; stats?: CampaignStats },
+            )
+          }
+        }
+      }
+
+      if (!completedSeen && !controller.signal.aborted) {
+        handlers.onError?.()
+      }
+    } catch {
+      if (!controller.signal.aborted) {
+        handlers.onError?.()
+      }
+    }
+  })()
+
+  return () => controller.abort()
 }
 
 export const campaignsApi = {

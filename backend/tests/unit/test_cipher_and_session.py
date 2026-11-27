@@ -43,3 +43,11 @@ def test_session_manager_signs_and_rejects_tampering() -> None:
         "state": "state-abc",
         "code_verifier": "verifier-xyz",
     }
+
+    exchange_code = manager.create_exchange_code("user-123", "owner@company.com")
+    assert manager.consume_exchange_code(exchange_code) == {
+        "user_id": "user-123",
+        "email": "owner@company.com",
+    }
+    # Single-use replay must be rejected.
+    assert manager.consume_exchange_code(exchange_code) is None
