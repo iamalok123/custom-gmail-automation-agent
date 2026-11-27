@@ -11,17 +11,26 @@ from app.adapters.db.repositories import (
     MongoTemplateRepository,
     MongoUserRepository,
 )
+from app.adapters.email.gmail_provider import GmailApiProvider
+from app.adapters.events.sse_bus import SSEProgressBus
 from app.config import Settings
 from app.domain.ports import (
     AccountRepository,
     CampaignRepository,
     EmailJobRepository,
+    EmailProvider,
     QuotaRepository,
     TemplateRepository,
     TokenCipher,
     UserRepository,
 )
+from app.services.attachment_guard import AttachmentGuard, TransientAttachmentRegistry
 from app.services.auth_service import AuthService
+from app.services.bulk_parser import BulkInputParser
+from app.services.dispatch_service import DispatchService
+from app.services.mime_builder import MimeBuilder
+from app.services.pacer import JitterPacer
+from app.services.template_engine import TemplateEngine
 
 
 @dataclass
@@ -38,6 +47,14 @@ class AppContainer:
     job_repo: EmailJobRepository
     quota_repo: QuotaRepository
     auth_service: AuthService
+    template_engine: TemplateEngine
+    bulk_parser: BulkInputParser
+    attachment_guard: AttachmentGuard
+    attachment_registry: TransientAttachmentRegistry
+    mime_builder: MimeBuilder
+    email_provider: EmailProvider
+    sse_bus: SSEProgressBus
+    dispatch_service: DispatchService
     db_manager: MongoDatabaseManager | None = None
 
 
@@ -61,6 +78,31 @@ def build_container(settings: Settings) -> AppContainer:
         account_repo=account_repo,
         cipher=cipher,
     )
+    template_engine = TemplateEngine()
+    bulk_parser = BulkInputParser()
+    attachment_guard = AttachmentGuard(settings)
+    attachment_registry = TransientAttachmentRegistry()
+    mime_builder = MimeBuilder()
+    email_provider = GmailApiProvider(
+        settings=settings,
+        account_repo=account_repo,
+        cipher=cipher,
+        mime_builder=mime_builder,
+    )
+    sse_bus = SSEProgressBus()
+    pacer = JitterPacer()
+    dispatch_service = DispatchService(
+        account_repo=account_repo,
+        campaign_repo=campaign_repo,
+        job_repo=job_repo,
+        quota_repo=quota_repo,
+        email_provider=email_provider,
+        template_engine=template_engine,
+        attachment_guard=attachment_guard,
+        attachment_registry=attachment_registry,
+        pacer=pacer,
+        sse_bus=sse_bus,
+    )
 
     return AppContainer(
         settings=settings,
@@ -73,5 +115,13 @@ def build_container(settings: Settings) -> AppContainer:
         job_repo=job_repo,
         quota_repo=quota_repo,
         auth_service=auth_service,
+        template_engine=template_engine,
+        bulk_parser=bulk_parser,
+        attachment_guard=attachment_guard,
+        attachment_registry=attachment_registry,
+        mime_builder=mime_builder,
+        email_provider=email_provider,
+        sse_bus=sse_bus,
+        dispatch_service=dispatch_service,
         db_manager=db_manager,
     )

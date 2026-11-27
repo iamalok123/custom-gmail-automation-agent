@@ -6,7 +6,9 @@ from fastapi.responses import JSONResponse
 
 from app.api.middleware import configure_security
 from app.api.v1.auth import router as auth_router
+from app.api.v1.campaigns import router as campaigns_router
 from app.api.v1.health import router as health_router
+from app.api.v1.templates import router as templates_router
 from app.config import Settings, get_settings
 from app.container import AppContainer, build_container
 from app.domain.exceptions import (
@@ -98,6 +100,8 @@ def create_app(
     _register_exception_handlers(application)
     application.include_router(health_router)
     application.include_router(auth_router)
+    application.include_router(templates_router)
+    application.include_router(campaigns_router)
 
     return application
 
