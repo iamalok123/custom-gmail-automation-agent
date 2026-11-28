@@ -39,10 +39,21 @@ class FakeUserRepo:
         return self.by_email.get(email.lower())
 
     async def upsert_user(self, user: User) -> User:
-        normalized = user.model_copy(update={"email": str(user.email).lower()})
+        existing = self.by_email.get(str(user.email).lower())
+        token_version = existing.token_version if existing else user.token_version
+        normalized = user.model_copy(
+            update={"email": str(user.email).lower(), "token_version": token_version}
+        )
         self.by_id[normalized.id] = normalized
         self.by_email[str(normalized.email)] = normalized
         return normalized
+
+    async def increment_token_version(self, user_id: str) -> None:
+        user = self.by_id.get(user_id)
+        if user is not None:
+            updated = user.model_copy(update={"token_version": user.token_version + 1})
+            self.by_id[user_id] = updated
+            self.by_email[str(updated.email)] = updated
 
 
 class FakeAccountRepo:
@@ -137,6 +148,20 @@ class FakeQuotaRepo:
     async def increment_today(self, user_id: str, date_utc: str, delta: int = 1) -> int:
         key = (user_id, date_utc)
         self.counts[key] = self.counts.get(key, 0) + delta
+        return self.counts[key]
+
+    async def reserve_today(self, user_id: str, date_utc: str, amount: int, limit: int) -> bool:
+        key = (user_id, date_utc)
+        current = self.counts.get(key, 0)
+        if current + amount > limit:
+            return False
+        self.counts[key] = current + amount
+        return True
+
+    async def release_today(self, user_id: str, date_utc: str, amount: int) -> int:
+        key = (user_id, date_utc)
+        current = self.counts.get(key, 0)
+        self.counts[key] = max(0, current - amount)
         return self.counts[key]
 
 

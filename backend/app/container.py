@@ -7,6 +7,7 @@ from app.adapters.db.repositories import (
     MongoAccountRepository,
     MongoCampaignRepository,
     MongoEmailJobRepository,
+    MongoNonceRepository,
     MongoQuotaRepository,
     MongoTemplateRepository,
     MongoUserRepository,
@@ -19,6 +20,7 @@ from app.domain.ports import (
     CampaignRepository,
     EmailJobRepository,
     EmailProvider,
+    NonceRepository,
     QuotaRepository,
     TemplateRepository,
     TokenCipher,
@@ -56,6 +58,7 @@ class AppContainer:
     sse_bus: SSEProgressBus
     dispatch_service: DispatchService
     db_manager: MongoDatabaseManager | None = None
+    nonce_repo: NonceRepository | None = None
 
 
 def build_container(settings: Settings) -> AppContainer:
@@ -71,6 +74,7 @@ def build_container(settings: Settings) -> AppContainer:
     campaign_repo = MongoCampaignRepository(db)
     job_repo = MongoEmailJobRepository(db)
     quota_repo = MongoQuotaRepository(db)
+    nonce_repo = MongoNonceRepository(db)
 
     auth_service = AuthService(
         settings=settings,
@@ -124,4 +128,5 @@ def build_container(settings: Settings) -> AppContainer:
         sse_bus=sse_bus,
         dispatch_service=dispatch_service,
         db_manager=db_manager,
+        nonce_repo=nonce_repo,
     )

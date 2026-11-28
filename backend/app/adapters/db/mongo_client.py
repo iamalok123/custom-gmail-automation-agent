@@ -24,18 +24,28 @@ class MongoDatabaseManager:
 
     async def ensure_indexes(self) -> None:
         """Create required unique and query indexes idempotently."""
+        await self._db["users"].create_index([("id", ASCENDING)], unique=True)
         await self._db["users"].create_index([("email", ASCENDING)], unique=True)
+        await self._db["sender_accounts"].create_index([("id", ASCENDING)], unique=True)
         await self._db["sender_accounts"].create_index([("user_id", ASCENDING)], unique=True)
+        await self._db["templates"].create_index([("id", ASCENDING)], unique=True)
         await self._db["templates"].create_index(
             [("user_id", ASCENDING), ("created_at", DESCENDING)]
         )
+        await self._db["campaigns"].create_index([("id", ASCENDING)], unique=True)
         await self._db["campaigns"].create_index(
             [("user_id", ASCENDING), ("created_at", DESCENDING)]
         )
+        await self._db["email_jobs"].create_index([("id", ASCENDING)], unique=True)
         await self._db["email_jobs"].create_index([("campaign_id", ASCENDING)])
         await self._db["daily_quotas"].create_index(
             [("user_id", ASCENDING), ("date_utc", ASCENDING)],
             unique=True,
+        )
+        await self._db["consumed_nonces"].create_index([("nonce", ASCENDING)], unique=True)
+        await self._db["consumed_nonces"].create_index(
+            [("created_at", ASCENDING)],
+            expireAfterSeconds=180,
         )
 
     async def ping(self) -> bool:

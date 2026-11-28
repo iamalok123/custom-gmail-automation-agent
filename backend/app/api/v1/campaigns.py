@@ -76,6 +76,31 @@ async def preview_campaign(
     )
 
 
+MAX_ATTACHMENT_COUNT = 10
+_READ_CHUNK_BYTES = 65_536
+
+
+async def _read_bounded_upload(
+    upload: UploadFile, max_file_bytes: int, remaining_total_bytes: int
+) -> bytes:
+    """Read an UploadFile in 64KB chunks, failing fast before exhausting RAM."""
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await upload.read(_READ_CHUNK_BYTES)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_file_bytes:
+            raise ValidationError(
+                f"Attachment '{upload.filename or 'file'}' exceeds the per-file size limit."
+            )
+        if total > remaining_total_bytes:
+            raise ValidationError("Total attachment payload exceeds the campaign size limit.")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 @router.post("/dispatch", response_model=Campaign, status_code=status.HTTP_202_ACCEPTED)
 @limiter.limit("10/minute")
 async def dispatch_campaign(
@@ -86,6 +111,9 @@ async def dispatch_campaign(
     container: AppContainer = Depends(get_container),
 ) -> Campaign:
     """Start an async paced email campaign with strictly in-memory attachments."""
+    if len(files) > MAX_ATTACHMENT_COUNT:
+        raise ValidationError(f"A maximum of {MAX_ATTACHMENT_COUNT} attachments is allowed.")
+
     try:
         payload = DispatchPayloadInput.model_validate_json(payload_json)
     except Exception as exc:
@@ -93,9 +121,15 @@ async def dispatch_campaign(
 
     manifest_by_name = {m.filename: m for m in payload.attachment_manifest}
     in_memory_attachments: list[AttachmentPayload] = []
+    remaining_total_bytes = container.settings.max_total_attachments_bytes
 
     for upload in files:
-        raw_bytes = await upload.read()
+        raw_bytes = await _read_bounded_upload(
+            upload,
+            max_file_bytes=container.settings.max_attachment_bytes,
+            remaining_total_bytes=remaining_total_bytes,
+        )
+        remaining_total_bytes -= len(raw_bytes)
         fname = upload.filename or "attachment.bin"
         spec = manifest_by_name.get(fname)
         scope: Literal["global", "group", "recipient"] = spec.scope if spec else "global"

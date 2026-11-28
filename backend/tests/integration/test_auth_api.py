@@ -91,7 +91,9 @@ def test_google_callback_success_issues_httponly_session_and_bearer_exchange(
         assert cb_resp.status_code == 302
         location = cb_resp.headers["location"]
         assert location.startswith(test_settings.frontend_url)
-        auth_code = parse_qs(urlparse(location).query)["auth_code"][0]
+        parsed_location = urlparse(location)
+        assert parsed_location.query == ""
+        auth_code = parse_qs(parsed_location.fragment)["auth_code"][0]
         assert test_settings.session_cookie_name in cb_resp.cookies
 
         me_resp = client.get("/api/v1/auth/me")
@@ -102,9 +104,26 @@ def test_google_callback_success_issues_httponly_session_and_bearer_exchange(
         assert me_data["daily_sent"] == 0
         assert me_data["daily_limit"] == 50
 
-        logout_resp = client.post("/api/v1/auth/logout")
+        # CSRF check: cookie-authenticated logout without X-Requested-With must be rejected.
+        csrf_fail = client.post("/api/v1/auth/logout")
+        assert csrf_fail.status_code == 403
+
+        old_cookie = client.cookies.get(test_settings.session_cookie_name)
+        logout_resp = client.post(
+            "/api/v1/auth/logout",
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
         assert logout_resp.status_code == 204
         assert client.get("/api/v1/auth/me").status_code == 401
+
+        # Replaying the pre-logout token must fail because token_version was incremented.
+        assert (
+            client.get(
+                "/api/v1/auth/me",
+                headers={"Authorization": f"Bearer {old_cookie}"},
+            ).status_code
+            == 401
+        )
 
         # Verify cross-origin Bearer fallback using one-time auth_code without cookies.
         ex_resp = client.post("/api/v1/auth/exchange", json={"code": auth_code})

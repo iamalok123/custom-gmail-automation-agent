@@ -34,7 +34,7 @@ def test_session_manager_signs_and_rejects_tampering() -> None:
     token = manager.create_session_token("user-123", "owner@company.com")
 
     decoded = manager.verify_session_token(token, max_age_seconds=3600)
-    assert decoded == {"user_id": "user-123", "email": "owner@company.com"}
+    assert decoded == {"user_id": "user-123", "email": "owner@company.com", "token_version": 1}
 
     assert manager.verify_session_token(token + "tampered", max_age_seconds=3600) is None
 
@@ -45,9 +45,10 @@ def test_session_manager_signs_and_rejects_tampering() -> None:
     }
 
     exchange_code = manager.create_exchange_code("user-123", "owner@company.com")
-    assert manager.consume_exchange_code(exchange_code) == {
-        "user_id": "user-123",
-        "email": "owner@company.com",
-    }
+    consumed = manager.consume_exchange_code(exchange_code)
+    assert consumed is not None
+    assert consumed["user_id"] == "user-123"
+    assert consumed["email"] == "owner@company.com"
+    assert consumed["nonce"]
     # Single-use replay must be rejected.
     assert manager.consume_exchange_code(exchange_code) is None

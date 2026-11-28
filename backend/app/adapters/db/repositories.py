@@ -2,6 +2,7 @@ from typing import Any
 
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from pymongo import DESCENDING, ReturnDocument
+from pymongo.errors import DuplicateKeyError
 
 from app.domain.models import (
     Campaign,
@@ -40,15 +41,25 @@ class MongoUserRepository:
     async def upsert_user(self, user: User) -> User:
         data = user.model_dump()
         created_at = data.pop("created_at", user.created_at)
+        token_version = data.pop("token_version", user.token_version)
         data["email"] = user.email.lower()
         data["updated_at"] = utc_now()
         await self._col.update_one(
             {"email": data["email"]},
-            {"$set": data, "$setOnInsert": {"created_at": created_at}},
+            {
+                "$set": data,
+                "$setOnInsert": {"created_at": created_at, "token_version": token_version},
+            },
             upsert=True,
         )
         stored = await self.get_by_email(data["email"])
         return stored or user
+
+    async def increment_token_version(self, user_id: str) -> None:
+        await self._col.update_one(
+            {"id": user_id},
+            {"$inc": {"token_version": 1}, "$set": {"updated_at": utc_now()}},
+        )
 
 
 class MongoAccountRepository:
@@ -171,3 +182,53 @@ class MongoQuotaRepository:
             return delta
         count = doc.get("sent_count", delta)
         return int(count) if isinstance(count, (int, float)) else delta
+
+    async def reserve_today(self, user_id: str, date_utc: str, amount: int, limit: int) -> bool:
+        if amount <= 0:
+            return True
+        if amount > limit:
+            return False
+        try:
+            doc = await self._col.find_one_and_update(
+                {
+                    "user_id": user_id,
+                    "date_utc": date_utc,
+                    "$or": [
+                        {"sent_count": {"$lte": limit - amount}},
+                        {"sent_count": {"$exists": False}},
+                    ],
+                },
+                {"$inc": {"sent_count": amount}},
+                upsert=True,
+                return_document=ReturnDocument.AFTER,
+            )
+            return doc is not None
+        except DuplicateKeyError:
+            return False
+
+    async def release_today(self, user_id: str, date_utc: str, amount: int) -> int:
+        if amount <= 0:
+            return await self.get_today_count(user_id, date_utc)
+        doc = await self._col.find_one_and_update(
+            {"user_id": user_id, "date_utc": date_utc},
+            [{"$set": {"sent_count": {"$max": [0, {"$subtract": ["$sent_count", amount]}]}}}],
+            return_document=ReturnDocument.AFTER,
+        )
+        if doc is None:
+            return 0
+        count = doc.get("sent_count", 0)
+        return int(count) if isinstance(count, (int, float)) else 0
+
+
+class MongoNonceRepository:
+    """MongoDB-backed persistent one-time nonce store with TTL expiration."""
+
+    def __init__(self, db: AsyncIOMotorDatabase[dict[str, object]]) -> None:
+        self._col = db["consumed_nonces"]
+
+    async def consume_once(self, nonce: str) -> bool:
+        try:
+            await self._col.insert_one({"nonce": nonce, "created_at": utc_now()})
+            return True
+        except DuplicateKeyError:
+            return False

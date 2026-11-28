@@ -17,6 +17,7 @@ class User(BaseModel):
     name: str = ""
     avatar_url: str | None = None
     daily_send_limit: int = 50
+    token_version: int = 1
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
 

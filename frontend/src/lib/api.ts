@@ -67,6 +67,9 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!isFormData && !headers.has('Content-Type') && init.body !== undefined) {
     headers.set('Content-Type', 'application/json')
   }
+  if (!headers.has('X-Requested-With')) {
+    headers.set('X-Requested-With', 'XMLHttpRequest')
+  }
   const token = getSessionToken()
   if (token && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${token}`)

@@ -43,8 +43,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const bootstrapAuth = async () => {
       try {
-        const params = new URLSearchParams(window.location.search)
-        const authCode = params.get('auth_code')
+        const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+        const queryParams = new URLSearchParams(window.location.search)
+        const authCode = hashParams.get('auth_code') ?? queryParams.get('auth_code')
         if (authCode) {
           window.history.replaceState({}, '', window.location.pathname)
           await authApi.exchange(authCode)

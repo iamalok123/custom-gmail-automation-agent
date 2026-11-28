@@ -23,6 +23,15 @@ export interface RowValidationIssue {
 export const MAX_ATTACHMENT_MB = 15
 export const MAX_TOTAL_ATTACHMENTS_MB = 18
 export const MAX_ATTACHMENT_BYTES = MAX_ATTACHMENT_MB * 1024 * 1024
+
+function escapeHtmlText(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
 export const MAX_TOTAL_ATTACHMENTS_BYTES = MAX_TOTAL_ATTACHMENTS_MB * 1024 * 1024
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -175,7 +184,7 @@ export async function parseCsvFileLocally(file: File): Promise<{
       recipient_name: name,
       group_tag: group_tag || 'default',
       subject,
-      body_html: bodyText ? `<p>${bodyText.replace(/\n/g, '<br>')}</p>` : '',
+      body_html: bodyText ? `<p>${escapeHtmlText(bodyText).replace(/\n/g, '<br>')}</p>` : '',
       body_text: bodyText,
       variables,
     })

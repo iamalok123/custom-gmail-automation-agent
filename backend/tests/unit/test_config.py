@@ -45,11 +45,37 @@ def test_production_settings_fail_fast_on_missing_secrets() -> None:
             token_encryption_key=Fernet.generate_key().decode("utf-8"),
         )
 
+    with pytest.raises(ValueError, match="GOOGLE_CLIENT_ID"):
+        Settings(
+            _env_file=None,  # type: ignore[call-arg]
+            environment="production",
+            session_secret_key="a-very-strong-production-session-secret-key-32",
+            token_encryption_key=Fernet.generate_key().decode("utf-8"),
+            allowed_emails="owner@company.com",
+        )
+
+    with pytest.raises(ValueError, match="GOOGLE_REDIRECT_URI"):
+        Settings(
+            _env_file=None,  # type: ignore[call-arg]
+            environment="production",
+            session_secret_key="a-very-strong-production-session-secret-key-32",
+            token_encryption_key=Fernet.generate_key().decode("utf-8"),
+            allowed_emails="owner@company.com",
+            google_client_id="prod-client-id.apps.googleusercontent.com",
+            google_client_secret="prod-client-secret",
+            google_redirect_uri="http://localhost:8000/api/v1/auth/google/callback",
+        )
+
     valid_prod = Settings(
         _env_file=None,  # type: ignore[call-arg]
         environment="production",
         session_secret_key="a-very-strong-production-session-secret-key-32",
         token_encryption_key=Fernet.generate_key().decode("utf-8"),
         allowed_emails="owner@company.com",
+        google_client_id="prod-client-id.apps.googleusercontent.com",
+        google_client_secret="prod-client-secret",
+        google_redirect_uri="https://api.example.com/api/v1/auth/google/callback",
+        frontend_url="https://app.example.com",
+        mongodb_uri="mongodb+srv://user:pass@cluster.mongodb.net/?retryWrites=true&w=majority",
     )
     assert valid_prod.is_production

@@ -30,7 +30,11 @@ class SSEProgressBus:
         self._subscribers[campaign_id].append(queue)
         try:
             while True:
-                event = await queue.get()
+                try:
+                    event = await asyncio.wait_for(queue.get(), timeout=15.0)
+                except TimeoutError:
+                    yield ": keepalive\n\n"
+                    continue
                 if event is None:
                     break
                 event_name = str(event.get("event", "message"))

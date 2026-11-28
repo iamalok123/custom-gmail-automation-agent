@@ -51,7 +51,7 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":
-        """Fail fast in production if critical secrets or allowlists are missing."""
+        """Fail fast in production if secrets, OAuth credentials, or URLs are missing/local."""
         if self.environment == "production":
             if self.session_secret_key.startswith("dev-only-"):
                 raise ValueError(
@@ -61,6 +61,20 @@ class Settings(BaseSettings):
                 raise ValueError("TOKEN_ENCRYPTION_KEY must be set in production.")
             if not self.allowed_emails_set:
                 raise ValueError("ALLOWED_EMAILS must contain at least one email in production.")
+            if not self.google_client_id or self.google_client_id.startswith(("dev-", "mock")):
+                raise ValueError("GOOGLE_CLIENT_ID must be set to a valid client ID in production.")
+            if not self.google_client_secret or self.google_client_secret.startswith(
+                ("dev-", "mock")
+            ):
+                raise ValueError("GOOGLE_CLIENT_SECRET must be set in production.")
+            for name, url in (
+                ("GOOGLE_REDIRECT_URI", self.google_redirect_uri),
+                ("FRONTEND_URL", self.frontend_url),
+                ("MONGODB_URI", self.mongodb_uri),
+            ):
+                lowered = url.lower()
+                if "localhost" in lowered or "127.0.0.1" in lowered:
+                    raise ValueError(f"{name} must not point to localhost in production.")
         return self
 
     @property

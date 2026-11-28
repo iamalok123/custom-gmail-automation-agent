@@ -52,8 +52,16 @@ async def test_end_to_end_dispatch_with_in_memory_pdf_and_ram_purge(
 
     with TestClient(app) as client:
         client.cookies.set(test_settings.session_cookie_name, cookie)
+        # Cookie-authenticated dispatch without X-Requested-With must be rejected (CSRF).
+        csrf_resp = client.post(
+            "/api/v1/campaigns/dispatch",
+            data={"payload_json": json.dumps(payload)},
+        )
+        assert csrf_resp.status_code == 403
+
         resp = client.post(
             "/api/v1/campaigns/dispatch",
+            headers={"X-Requested-With": "XMLHttpRequest"},
             data={"payload_json": json.dumps(payload)},
             files=[("files", ("proposal.pdf", b"%PDF-1.7\n%test-pdf-body", "application/pdf"))],
         )
@@ -111,6 +119,7 @@ async def test_dispatch_enforces_daily_quota_limit(
         client.cookies.set(test_settings.session_cookie_name, cookie)
         resp = client.post(
             "/api/v1/campaigns/dispatch",
+            headers={"X-Requested-With": "XMLHttpRequest"},
             data={"payload_json": json.dumps(payload)},
         )
 
@@ -127,6 +136,7 @@ async def test_templates_crud_endpoints(
 
     with TestClient(app) as client:
         client.cookies.set(test_settings.session_cookie_name, cookie)
+        client.headers.update({"X-Requested-With": "XMLHttpRequest"})
         create_resp = client.post(
             "/api/v1/templates",
             json={
@@ -157,6 +167,7 @@ async def test_preview_custom_body_text_does_not_leak_template_html(
         client.cookies.set(test_settings.session_cookie_name, cookie)
         resp = client.post(
             "/api/v1/campaigns/preview",
+            headers={"X-Requested-With": "XMLHttpRequest"},
             json={
                 "template_subject": "Hi {{name}}",
                 "template_body_html": "<p>Template HTML {{company}}</p>",
@@ -177,3 +188,32 @@ async def test_preview_custom_body_text_does_not_leak_template_html(
     assert preview["resolved_body_html"] == ""
     assert preview["resolved_body_text"] == "Totally custom body without company var"
     assert preview["missing_variables"] == []
+
+
+async def test_dispatch_rejects_more_than_10_attachments(
+    test_settings: Settings, test_container: AppContainer
+) -> None:
+    _user, cookie = await _seed_authenticated_user(test_container)
+    app = create_app(settings=test_settings, container_override=test_container)
+    payload = {
+        "title": "Too Many Files",
+        "template_subject": "Hi {{name}}",
+        "template_body_text": "Hello",
+        "items": [{"recipient_email": "alice@acme.com", "recipient_name": "Alice"}],
+    }
+    files = [
+        ("files", (f"doc_{i}.pdf", b"%PDF-1.7\n%ok", "application/pdf"))
+        for i in range(11)
+    ]
+
+    with TestClient(app) as client:
+        client.cookies.set(test_settings.session_cookie_name, cookie)
+        resp = client.post(
+            "/api/v1/campaigns/dispatch",
+            headers={"X-Requested-With": "XMLHttpRequest"},
+            data={"payload_json": json.dumps(payload)},
+            files=files,
+        )
+
+    assert resp.status_code == 422
+    assert resp.json()["code"] == "validation_error"

@@ -3,6 +3,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from uuid import uuid4
 
+import httpx
 from pydantic import BaseModel, EmailStr, Field
 
 from app.adapters.events.sse_bus import SSEProgressBus
@@ -177,8 +178,11 @@ class DispatchService:
             raise ProviderAuthError("Gmail authorization expired. Please reconnect Gmail.")
 
         today_utc = datetime.now(UTC).strftime("%Y-%m-%d")
-        used_today = await self._quota_repo.get_today_count(user.id, today_utc)
-        if used_today + len(items) > user.daily_send_limit:
+        reserved = await self._quota_repo.reserve_today(
+            user.id, today_utc, len(items), user.daily_send_limit
+        )
+        if not reserved:
+            used_today = await self._quota_repo.get_today_count(user.id, today_utc)
             remaining = max(0, user.daily_send_limit - used_today)
             raise QuotaExceededError(
                 f"Daily limit ({user.daily_send_limit}) would be exceeded. "
@@ -256,6 +260,7 @@ class DispatchService:
             self._active_tasks[campaign_id] = task
             return campaign
         except Exception:
+            await self._quota_repo.release_today(user.id, today_utc, len(items))
             self._attachment_registry.purge(campaign_id)
             raise
 
@@ -285,6 +290,7 @@ class DispatchService:
         sent = 0
         failed = 0
         pending = len(jobs)
+        quota_date_utc = datetime.now(UTC).strftime("%Y-%m-%d")
 
         try:
             account = await self._account_repo.get_by_user_id(campaign.user_id)
@@ -311,8 +317,6 @@ class DispatchService:
                     result = await self._send_with_retry(account, job, job_attachments)
                     sent += 1
                     pending -= 1
-                    today_utc = datetime.now(UTC).strftime("%Y-%m-%d")
-                    await self._quota_repo.increment_today(campaign.user_id, today_utc, 1)
                     await self._job_repo.update_job(
                         job.id,
                         {
@@ -416,6 +420,11 @@ class DispatchService:
                 {"event": "campaign_completed", "status": final_status, "stats": final_stats},
             )
         finally:
+            unused_quota = failed + pending
+            if unused_quota > 0:
+                await self._quota_repo.release_today(
+                    campaign.user_id, quota_date_utc, unused_quota
+                )
             # Zero-storage PDF guarantee: purge attachment bytes from RAM immediately.
             self._attachment_registry.purge(campaign.id)
             await self._sse_bus.close(campaign.id)
@@ -439,8 +448,17 @@ class DispatchService:
                     body_text=job.resolved_body_text,
                     attachments=attachments,
                 )
-            except ProviderRateLimitError:
+            except (
+                ProviderRateLimitError,
+                httpx.TimeoutException,
+                httpx.ConnectError,
+                httpx.RemoteProtocolError,
+            ) as exc:
                 if attempt == 2:
-                    raise
+                    if isinstance(exc, ProviderRateLimitError):
+                        raise
+                    raise ProviderRateLimitError(
+                        f"Transient network error after retries: {exc}"
+                    ) from exc
                 await asyncio.sleep(2.0 * (attempt + 1))
         raise ProviderRateLimitError("Exceeded retry attempts.")

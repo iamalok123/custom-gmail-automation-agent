@@ -5,7 +5,12 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
-from app.api.deps import get_container, get_current_user
+from app.api.deps import (
+    _extract_session_token,
+    enforce_cookie_csrf,
+    get_container,
+    get_current_user,
+)
 from app.api.middleware import limiter
 from app.container import AppContainer
 from app.domain.exceptions import UnauthorizedError
@@ -113,12 +118,13 @@ async def google_callback(
         code_verifier=verified["code_verifier"],
     )
 
-    session_token = container.session_manager.create_session_token(user.id, str(user.email))
+    session_token = container.session_manager.create_session_token(
+        user.id, str(user.email), user.token_version
+    )
     exchange_code = container.session_manager.create_exchange_code(user.id, str(user.email))
 
     base_frontend = container.settings.frontend_url.rstrip("/")
-    sep = "&" if "?" in base_frontend else "?"
-    redirect_url = f"{base_frontend}{sep}{urlencode({'auth_code': exchange_code})}"
+    redirect_url = f"{base_frontend}#{urlencode({'auth_code': exchange_code})}"
 
     response = RedirectResponse(url=redirect_url, status_code=status.HTTP_302_FOUND)
     response.delete_cookie(key=container.settings.oauth_state_cookie_name, path="/")
@@ -139,11 +145,18 @@ async def exchange_session_code(
     if payload is None:
         raise UnauthorizedError("Invalid or expired authentication exchange code.")
 
+    if container.nonce_repo is not None:
+        fresh_nonce = await container.nonce_repo.consume_once(payload["nonce"])
+        if not fresh_nonce:
+            raise UnauthorizedError("Authentication exchange code has already been redeemed.")
+
     user = await container.user_repo.get_by_id(payload["user_id"])
     if user is None or user.email.lower() not in container.settings.allowed_emails_set:
         raise UnauthorizedError("Authorized user not found.")
 
-    session_token = container.session_manager.create_session_token(user.id, str(user.email))
+    session_token = container.session_manager.create_session_token(
+        user.id, str(user.email), user.token_version
+    )
     _set_session_cookie(response, container, session_token)
     return ExchangeCodeResponse(session_token=session_token)
 
@@ -172,10 +185,23 @@ async def get_me(
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 async def logout(
+    request: Request,
     response: Response,
     container: AppContainer = Depends(get_container),
 ) -> Response:
-    """Clear the HttpOnly session cookie with matching SameSite/Secure attributes."""
+    """Revoke active session token version and clear the HttpOnly session cookie."""
+    raw_token, is_cookie_auth = _extract_session_token(
+        request, container.settings.session_cookie_name
+    )
+    enforce_cookie_csrf(request, container, is_cookie_auth=is_cookie_auth)
+
+    if raw_token:
+        payload = container.session_manager.verify_session_token(
+            raw_token, max_age_seconds=container.settings.session_max_age_seconds
+        )
+        if payload is not None:
+            await container.user_repo.increment_token_version(str(payload["user_id"]))
+
     cookie_secure = container.settings.is_production or (
         container.settings.session_cookie_samesite == "none"
     )

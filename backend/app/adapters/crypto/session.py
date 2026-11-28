@@ -17,17 +17,24 @@ class SessionManager:
         self._consumed_nonces: set[str] = set()
         self._nonce_order: deque[str] = deque()
 
-    def create_session_token(self, user_id: str, email: str) -> str:
+    def create_session_token(self, user_id: str, email: str, token_version: int = 1) -> str:
         """Create a signed session token for cookie or Bearer header storage."""
-        return self._session_serializer.dumps({"user_id": user_id, "email": email})
+        return self._session_serializer.dumps(
+            {"user_id": user_id, "email": email, "token_version": token_version}
+        )
 
-    def verify_session_token(self, token: str, max_age_seconds: int) -> dict[str, str] | None:
+    def verify_session_token(self, token: str, max_age_seconds: int) -> dict[str, Any] | None:
         """Verify and decode a signed session token, returning None if invalid/expired."""
         try:
             payload = self._session_serializer.loads(token, max_age=max_age_seconds)
             if isinstance(payload, dict) and "user_id" in payload and "email" in payload:
-                return {"user_id": str(payload["user_id"]), "email": str(payload["email"])}
-        except (BadSignature, SignatureExpired):
+                raw_ver = payload.get("token_version", 1)
+                return {
+                    "user_id": str(payload["user_id"]),
+                    "email": str(payload["email"]),
+                    "token_version": int(raw_ver) if isinstance(raw_ver, (int, str)) else 1,
+                }
+        except (BadSignature, SignatureExpired, ValueError):
             return None
         return None
 
@@ -72,6 +79,6 @@ class SessionManager:
             while len(self._nonce_order) > 1000:
                 oldest = self._nonce_order.popleft()
                 self._consumed_nonces.discard(oldest)
-            return {"user_id": user_id, "email": email}
+            return {"user_id": user_id, "email": email, "nonce": nonce}
         except (BadSignature, SignatureExpired):
             return None
